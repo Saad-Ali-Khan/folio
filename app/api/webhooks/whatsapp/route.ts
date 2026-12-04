@@ -1,4 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { getDb } from "@/lib/db";
+import { processCodWhatsAppEvent } from "@/lib/whatsapp-cod";
+import { receiveInboxEvent } from "@/lib/whatsapp-inbox";
 
 const headers = { "Cache-Control": "no-store" };
 const maxTestPayloadBytes = 1_048_576;
@@ -52,14 +55,26 @@ export async function POST(request: Request) {
     return new Response(null, { status: 403, headers });
   }
 
+  let event;
   try {
-    const event = JSON.parse(payload.toString("utf8"));
+    event = JSON.parse(payload.toString("utf8"));
     if (event?.object !== "whatsapp_business_account" || !Array.isArray(event.entry)) {
       return new Response(null, { status: 400, headers });
     }
-    console.info("Verified WhatsApp test webhook");
-    return Response.json({ received: true }, { headers });
   } catch {
     return new Response(null, { status: 400, headers });
+  }
+  try {
+    if (process.env.WHATSAPP_INBOX_ENABLED === "true") {
+      await receiveInboxEvent(await getDb(), event);
+    }
+    if (process.env.WHATSAPP_COD_ENABLED === "true" && process.env.WHATSAPP_PROVIDER !== "ycloud") {
+      await processCodWhatsAppEvent(await getDb(), event);
+    }
+    return Response.json({ received: true }, { headers });
+  } catch {
+    // Meta retries transient failures. Never log message/customer bodies or tokens.
+    console.error("WhatsApp callback processing unavailable");
+    return new Response(null, { status: 503, headers });
   }
 }

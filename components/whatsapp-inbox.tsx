@@ -1,0 +1,140 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { formatPrice } from "@/lib/format";
+
+type Message = { id: string; direction: string; body: string; kind: string; state: string; errorCode: string | null; createdAt: string };
+type Thread = { phone: string; updatedAt: string; lastIncomingAt: string | null };
+type Conversation = { phone: string; messages: Message[]; older: string | null; windowUntil: string | null;
+  requests: { id: string; orderId: number | null; totalCents: number; expiresAt: string; delivery: { name: string }; lines: { title: string; qty: number }[];
+    messageState: string | null; confirmation: string | null }[];
+  orders: { id: number; totalCents: number; status: string; fulfillmentStatus: string }[] };
+const api = "/api/admin/whatsapp/inbox";
+const style = "rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm disabled:opacity-50";
+const time = (value: string) => new Date(value).toLocaleString("en-PK", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" });
+
+export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
+  const [open, setOpen] = useState(false), [enabled, setEnabled] = useState<boolean>();
+  const [threads, setThreads] = useState<Thread[]>([]), [conversation, setConversation] = useState<Conversation>();
+  const [search, setSearch] = useState(""), [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [open]);
+  const pending = useRef<{ id: string; phone: string; body: string } | null>(null);
+  const lock = useRef(false);
+  async function read(url: string) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (response.status === 401) { setConversation(undefined); setThreads([]); onExpired?.(); }
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load messages.");
+    return result;
+  }
+  async function run(action: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setError("");
+    try { await action(); } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not load messages."); }
+    finally { lock.current = false; setBusy(false); }
+  }
+  async function loadList() {
+    const data = await read(`${api}?search=${encodeURIComponent(search)}`);
+    setEnabled(data.enabled); setThreads(data.conversations || []);
+  }
+  async function loadThread(phone: string, older?: string) {
+    const data = await read(`${api}?phone=${encodeURIComponent(phone)}${older ? `&before=${older}` : ""}`);
+    if (!data.enabled) { setEnabled(false); setConversation(undefined); return; }
+    setConversation(previous => older && previous?.phone === phone ? { ...data, messages: [...data.messages, ...previous.messages] } : data);
+  }
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!conversation || busy) return;
+    await run(async () => {
+      const saved = pending.current;
+      const input = saved?.phone === conversation.phone && saved.body === body.trim() ? saved :
+        { id: crypto.randomUUID(), phone: conversation.phone, body: body.trim() };
+      pending.current = input;
+      // Preserve the claim across reloads until the server reports its outcome.
+      sessionStorage.setItem("folio-inbox-send", JSON.stringify({ id: input.id, phone: input.phone }));
+      const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+      const result = await response.json();
+      if (response.status === 401) { setConversation(undefined); setThreads([]); onExpired?.(); }
+      if (!response.ok) throw new Error(result.error || "Could not send. Refresh the conversation before trying again.");
+      setBody(""); pending.current = null; sessionStorage.removeItem("folio-inbox-send");
+      setNotice(result.message.state === "accepted" ? "Accepted by WhatsApp. Delivery is not confirmed yet." :
+        ["unknown", "sending"].includes(result.message.state) ? "Delivery is uncertain. Refresh to check; do not resend the same message." :
+        result.message.state === "failed" ? "WhatsApp rejected this message. Check its status before composing another reply." : `Message ${result.message.state}.`);
+      await loadThread(conversation.phone); await loadList();
+    });
+  }
+  const until = conversation?.windowUntil;
+  const canReply = !!until && new Date(until).getTime() > now + 5000;
+  return <section className="mt-8 rounded-xl border border-ink/10 bg-white/50 p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-display text-2xl">WhatsApp inbox</h2>
+      <button type="button" className="text-sm text-accent underline disabled:opacity-50" disabled={busy} onClick={() => {
+        if (open) { setOpen(false); return; }
+        setOpen(true); void run(async () => {
+          const saved = sessionStorage.getItem("folio-inbox-send");
+          if (saved) { sessionStorage.removeItem("folio-inbox-send"); setNotice("A previous send may have completed. Open its conversation and refresh before sending again."); }
+          await loadList();
+        });
+      }}>{open ? "Close inbox" : "Open inbox"}</button>
+    </div>
+    {open && <div className="mt-4 space-y-4">
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className="text-sm text-accent">{notice}</p>}
+      {enabled === false ? <p className="text-sm">The inbox is not enabled yet. Messages and replies will appear here after setup.</p> : <>
+        <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void run(loadList); }}>
+          <label className="sr-only" htmlFor="inbox-search">Search conversations by phone number</label>
+          <input id="inbox-search" type="tel" maxLength={16} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search phone number" className={style} />
+          <button disabled={busy} className={style}>Search</button>
+          <button type="button" disabled={busy} className={style} onClick={() => void run(async () => { await loadList(); if (conversation) await loadThread(conversation.phone); })}>Refresh messages</button>
+        </form>
+        <p className="text-xs text-ink/60">Up to 50 recent conversations. Search by number for older conversations. Refresh to see new messages. All times PKT.</p>
+        <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+          <ul className="max-h-96 overflow-y-auto divide-y divide-ink/10 rounded-lg border border-ink/10">
+            {!threads.length && <li className="p-3 text-sm">No conversations found.</li>}
+            {threads.map(thread => <li key={thread.phone}><button type="button" disabled={busy} aria-pressed={thread.phone === conversation?.phone}
+              className={`w-full p-3 text-left text-sm disabled:opacity-50 ${thread.phone === conversation?.phone ? "bg-accent/10" : "hover:bg-cream"}`}
+              onClick={() => void run(async () => { setBody(""); setNotice(""); pending.current = null; await loadThread(thread.phone); })}>
+              <strong>{thread.phone}</strong><span className="mt-1 block text-xs text-ink/60">{time(thread.updatedAt)}</span></button></li>)}
+          </ul>
+          {conversation ? <div className="min-w-0 space-y-3">
+            <h3 className="font-medium">{conversation.phone}</h3>
+            <div className="max-h-[32rem] space-y-3 overflow-y-auto rounded-lg border border-ink/10 p-3" aria-label="Conversation messages">
+              {conversation.older && <button type="button" className="text-sm text-accent underline" disabled={busy}
+                onClick={() => void run(() => loadThread(conversation.phone, conversation.older!))}>Load older messages</button>}
+              {conversation.messages.map(message => <article key={message.id} className={`max-w-[95%] rounded-lg p-3 text-sm ${message.direction === "out" ? "ml-auto bg-accent/10" : "mr-auto bg-white"}`}>
+                <p className="mb-1 text-xs font-medium">{message.direction === "out" ? "Shop" : "Customer"}</p>
+                <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                <p className="mt-2 text-xs text-ink/60">{time(message.createdAt)} · {message.state}{message.errorCode ? ` · Error ${message.errorCode}` : ""}</p>
+                {["unknown", "sending"].includes(message.state) && <p className="mt-1 text-xs text-amber-900">Delivery uncertain. Refresh before sending again.</p>}
+              </article>)}
+            </div>
+            <form onSubmit={send} className="space-y-2">
+              <p className="text-sm">{canReply ? `Replies available until ${time(until!)} PKT.` : "Reply window closed. An approved template is required to restart this conversation; template sending is not available in this inbox yet."}</p>
+              <label htmlFor="inbox-reply" className="sr-only">Reply to {conversation.phone}</label>
+              <textarea id="inbox-reply" value={body} onChange={e => setBody(e.target.value)} maxLength={4096} rows={3} required disabled={busy || !canReply}
+                className={`${style} w-full`} placeholder="Reply to this customer" />
+              <button disabled={busy || !canReply || !body.trim()} className="rounded-full bg-accent px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? "Working…" : "Send reply"}</button>
+            </form>
+            <details className="rounded-lg border border-ink/10 p-3 text-sm"><summary className="cursor-pointer font-medium">Recent COD requests and orders</summary>
+              <p className="mt-2 text-xs text-ink/60">Matched by phone number. Review delivery details before changing an order.</p>
+              {!conversation.requests.length && !conversation.orders.length && <p className="mt-2">No matching requests or orders.</p>}
+              {conversation.requests.map(request => <div key={request.id} className="mt-3 border-t border-ink/10 pt-2">
+                <p>Request {request.id} · {request.delivery.name} · {formatPrice(request.totalCents)}</p>
+                <p>{request.orderId ? `Linked order #${request.orderId}` : new Date(request.expiresAt).getTime() <= now ? "Expired" : "Awaiting confirmation"}
+                  {request.confirmation ? ` · ${request.confirmation}` : ""}{request.messageState ? ` · Message ${request.messageState}` : ""}</p>
+                <ul>{request.lines.map((line, index) => <li key={index}>{line.qty} × {line.title}</li>)}</ul>
+              </div>)}
+              {conversation.orders.map(order => <p key={order.id} className="mt-3">Order #{order.id} · {formatPrice(order.totalCents)} · {order.status} · {order.fulfillmentStatus}</p>)}
+            </details>
+          </div> : <p className="p-3 text-sm text-ink/60">Choose a conversation to read and reply.</p>}
+        </div>
+      </>}
+    </div>}
+  </section>;
+}

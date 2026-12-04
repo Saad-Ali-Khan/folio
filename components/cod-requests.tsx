@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import type { codRequests } from "@/lib/db/schema";
 import { formatPrice } from "@/lib/format";
 
-type PendingRequest = Omit<typeof codRequests.$inferSelect, "expiresAt"> & { expiresAt: string };
+type PendingRequest = Omit<typeof codRequests.$inferSelect, "expiresAt"> & { expiresAt: string;
+  whatsapp?: { state: string; confirmation: string } };
 
 export function CodRequests({ onApproved }: { onApproved: () => void }) {
   const [requests, setRequests] = useState<PendingRequest[]>();
@@ -86,6 +87,9 @@ export function CodRequests({ onApproved }: { onApproved: () => void }) {
       {selected && (
         <form key={selected.id} onSubmit={approve} className="mt-4 space-y-3 rounded-lg border border-ink/10 p-4 text-sm">
           <h3 className="font-medium">Request {selected.id} · {formatPrice(selected.totalCents)}</h3>
+          {selected.whatsapp && <p>WhatsApp message: {selected.whatsapp.state}. Customer confirmation: {selected.whatsapp.confirmation === "needs_review"
+            ? "Could not complete automatically. Check the current price, stock and existing order, then contact the buyer before approving."
+            : "Waiting for the buyer’s Confirm order reply."}</p>}
           <p>{selected.delivery.name} · {selected.phone}</p>
           <p>{[selected.delivery.address.line1, selected.delivery.address.line2, selected.delivery.address.city].filter(Boolean).join(", ")}</p>
           <ul className="list-inside list-disc">

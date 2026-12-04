@@ -2,11 +2,20 @@ import { requestIsAdmin, sameOrigin } from "@/lib/admin-auth";
 import { approveCodRequest, pakistaniMobile, pendingCodRequests } from "@/lib/cod-order";
 import { getDb } from "@/lib/db";
 import { CheckoutError } from "@/lib/order-service";
+import { codWhatsApp } from "@/lib/db/schema";
+import { inArray } from "drizzle-orm";
 
 export async function GET(request: Request) {
   if (!requestIsAdmin(request)) return Response.json({ error: "Unlock inventory to review orders." }, { status: 401 });
   try {
-    return Response.json({ requests: await pendingCodRequests(await getDb()) }, {
+    const db = await getDb();
+    const requests = await pendingCodRequests(db);
+    const messaging = process.env.WHATSAPP_COD_ENABLED === "true" && requests.length
+      ? await db.select({ requestId: codWhatsApp.requestId, state: codWhatsApp.state, confirmation: codWhatsApp.confirmation })
+        .from(codWhatsApp).where(inArray(codWhatsApp.requestId, requests.map(request => request.id))) : [];
+    return Response.json({ requests: requests.map(request => ({ ...request,
+      whatsapp: messaging.find(message => message.requestId === request.id),
+    })) }, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch {

@@ -51,10 +51,41 @@ export const codRequests = pgTable("cod_requests", {
   orderId: integer("order_id").references(() => orders.id),
 });
 
+export const codWhatsApp = pgTable("cod_whatsapp", {
+  requestId: text("request_id").primaryKey().references(() => codRequests.id, { onDelete: "cascade" }),
+  checkoutKey: text("checkout_key").notNull().unique(),
+  fingerprint: text("fingerprint").notNull(),
+  consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
+  consentVersion: text("consent_version").notNull(),
+  phoneNumberId: text("phone_number_id").notNull(),
+  templateName: text("template_name").notNull(),
+  state: text("state").notNull().default("sending"),
+  messageId: text("message_id").unique(),
+  confirmation: text("confirmation").notNull().default("pending"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type CodDelivery = {
   name: string;
   address: { line1: string; line2: string; city: string; country: "PK" };
 };
+
+export const whatsAppMessages = pgTable("whatsapp_messages", {
+  id: text("id").primaryKey(),
+  phoneNumberId: text("phone_number_id").notNull(),
+  phone: text("phone").notNull(),
+  direction: text("direction").notNull(),
+  providerId: text("provider_id"),
+  body: text("body").notNull(),
+  kind: text("kind").notNull().default("text"),
+  state: text("state").notNull(),
+  errorCode: text("error_code"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex("whatsapp_messages_provider_unique").on(table.phoneNumberId, table.providerId),
+  index("whatsapp_messages_conversation_idx").on(table.phoneNumberId, table.phone, table.createdAt),
+]);
 
 export const orderItems = pgTable("order_items", {
   id: serial("id").primaryKey(),

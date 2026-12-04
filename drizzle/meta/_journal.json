@@ -127,6 +127,20 @@
       "when": 1795589336043,
       "tag": "0017_shared_isbn_listings",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796220342602,
+      "tag": "0018_cod_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796366031468,
+      "tag": "0019_whatsapp_inbox",
+      "breakpoints": true
     }
   ]
 }

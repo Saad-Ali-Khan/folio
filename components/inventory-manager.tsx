@@ -6,6 +6,7 @@ import {BookCover} from "./book-cover";
 import {formatPrice} from "@/lib/format";
 import { MAX_BOOK_PRICE_PKR } from "@/lib/store-policy";
 import {CodRequests} from "./cod-requests";
+import {WhatsAppInbox} from "./whatsapp-inbox";
 import {CodOrders} from "./cod-orders";
 import {StockHistory} from "./stock-history";
 import {WhatsAppTest} from "./whatsapp-test";
@@ -67,6 +68,7 @@ export function InventoryManager(){
   <div className="mt-8 grid grid-cols-3 gap-3 sm:gap-5">{[{label:'All books',value:books.length},{label:'In drafts',value:drafts},{label:'Published',value:books.length-drafts}].map(stat=><div key={stat.label} className="rounded-xl border border-ink/10 bg-white/50 px-4 py-4 sm:px-6"><p className="text-xs text-ink/60">{stat.label}</p><p className="mt-2 font-display text-3xl">{stat.value}</p></div>)}</div>
   <div className="mt-7 flex items-start gap-3 rounded-xl bg-parchment/70 p-4 text-sm leading-relaxed text-ink/70"><span aria-hidden="true" className="font-display text-xl text-accent">i</span><p>Drafts are only visible here. Review the author and set a price in PKR before publishing. Stock shows copies available to sell, excluding checkout holds.</p></div>
   {error&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}{notice&&<p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-accent">{notice}</p>}
+  <WhatsAppInbox onExpired={onOrderSessionExpired} />
   <CodRequests onApproved={()=>{setApprovalCount(count=>count+1);void load();}} />
   <CodOrders approvalCount={approvalCount} onStockChanged={load} onExpired={onOrderSessionExpired} />
   <WhatsAppTest />

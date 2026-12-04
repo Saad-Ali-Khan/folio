@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { CheckoutError } from "@/lib/order-service";
 import { clientKey, consumeRequestLimit } from "@/lib/request-limits";
 import { sendWhatsAppTest, whatsAppTestConfig } from "@/lib/whatsapp-test";
+import { initiateCodWhatsApp, whatsAppCodConfig } from "@/lib/whatsapp-cod";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -77,6 +78,20 @@ export async function submitCodCheckout(request: Request, whatsappTest = false) 
     if (!await consumeRequestLimit(db, `cod:request:ip:${client}`, 15, 900) ||
         !await consumeRequestLimit(db, `cod:request:phone:${phoneKey}`, 5, 900)) {
       throw new CheckoutError("Too many checkout requests. Try again later.", 429);
+    }
+    const live = whatsAppCodConfig();
+    if (live) {
+      if (input.whatsappConsent !== true || typeof input.checkoutKey !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.checkoutKey)) {
+        throw new CheckoutError("Agree to WhatsApp order messages before submitting your request.", 400);
+      }
+      const result = await initiateCodWhatsApp(db, live, {
+        key: input.checkoutKey.toLowerCase(), phone,
+        delivery: { name, address: { line1, line2, city, country: "PK" } }, items, totalCents: total,
+      });
+      return Response.json({ reference: result.request.id, totalCents: result.request.totalCents,
+        whatsappMode: "shop", messageState: result.state, statusToken: codStatusToken(result.request.id),
+      }, { headers });
     }
     const pending = await createCodRequest(db, phone, { name, address: { line1, line2, city, country: "PK" } }, items, total);
     const message = encodeURIComponent(`I'd like to confirm Folio order request ${pending.id}.`);

@@ -13,7 +13,7 @@ export function CodCheckout({ items, copyIds, total, onChanged }: {
   onChanged: () => void;
 }) {
   const { approvedReference, trackCodRequest } = useCart();
-  const [pending, setPending] = useState<{ reference: string; whatsappUrl: string }>();
+  const [pending, setPending] = useState<{ reference: string; whatsappUrl?: string; whatsappMode?: string; messageState?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [testAvailable, setTestAvailable] = useState(false);
@@ -36,16 +36,24 @@ export function CodCheckout({ items, copyIds, total, onChanged }: {
     setError("");
     setTestSent(false);
     try {
+      // Reuse the key after a lost response, including after a page reload. Only
+      // a hash of delivery/cart details is stored as the session-storage key.
+      const input = { ...fields, items, totalCents: total, whatsappConsent: fields.whatsappConsent === "on" };
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input)));
+      const storageKey = `folio.cod.${Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("")}`;
+      const checkoutKey = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+      sessionStorage.setItem(storageKey, checkoutKey);
       const endpoint = testSelected ? "/api/admin/whatsapp/checkout" : "/api/checkout";
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...fields, items, totalCents: total,
+          ...input, checkoutKey,
         }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 410) sessionStorage.removeItem(storageKey);
         if (response.status === 409) onChanged();
         throw new Error(result.error ?? "Checkout is unavailable. Try again.");
       }
@@ -53,7 +61,7 @@ export function CodCheckout({ items, copyIds, total, onChanged }: {
         setTestSent(true);
         return;
       }
-      if (typeof result.reference === "string" && typeof result.whatsappUrl === "string") {
+      if (typeof result.reference === "string" && (typeof result.whatsappUrl === "string" || result.whatsappMode === "shop")) {
         if (typeof result.statusToken === "string") {
           await trackCodRequest({ reference: result.reference, token: result.statusToken, copyIds });
         }
@@ -71,12 +79,23 @@ export function CodCheckout({ items, copyIds, total, onChanged }: {
   if (pending && pending.reference !== approvedReference) {
     return (
       <section className="mt-5 space-y-3 border-t border-ink/10 pt-4">
+        {pending.whatsappMode === "shop" ? <>
+          <h3 className="font-display text-lg">Check your WhatsApp</h3>
+          <p className="text-sm">Your request reference is <strong>{pending.reference}</strong>.</p>
+          <p role="status" className="text-sm">{["accepted", "sent", "delivered", "read"].includes(pending.messageState ?? "")
+            ? "Folio has submitted your confirmation message to WhatsApp. Tap Confirm order in that message. Your books are reserved only after confirmation succeeds."
+            : pending.messageState === "failed"
+              ? "WhatsApp did not accept the confirmation message. Your request is saved for the shop to review; no books have been reserved."
+              : "Your request is saved, but we could not confirm whether the WhatsApp message was sent. Check your inbox before trying again. The shop can help using your reference."}</p>
+          <p className="text-sm">Once confirmed, the ordered copies will come out of your cart. If you already have an unshipped order, the shop will confirm its combined total.</p>
+        </> : <>
         <h3 className="font-display text-lg">Send your request on WhatsApp</h3>
         <p className="text-sm">Send reference <strong>{pending.reference}</strong> from the number you entered. Once Folio approves the request, the ordered copies will come out of your cart.</p>
         <a href={pending.whatsappUrl} target="_blank" rel="noreferrer"
           className="block rounded-full bg-ink px-4 py-3 text-center text-sm font-medium text-cream hover:bg-accent">
           Confirm on WhatsApp
         </a>
+        </>}
         <button type="button" className="text-sm underline" onClick={() => setPending(undefined)}>Change delivery details</button>
       </section>
     );
@@ -102,6 +121,10 @@ export function CodCheckout({ items, copyIds, total, onChanged }: {
         <label className="block text-sm">WhatsApp mobile number
           <input className={fieldClass} name="phone" type="tel" autoComplete="tel" placeholder="03XX XXXXXXX"
             maxLength={30} required />
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input className="mt-1" type="checkbox" name="whatsappConsent" required={!testSelected} />
+          I agree to receive WhatsApp messages from Folio to confirm and manage this order request.
         </label>
         {testAvailable && (
           <label className="flex items-start gap-2 text-sm">
