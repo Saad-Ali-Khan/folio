@@ -9,7 +9,7 @@ import * as schema from "../lib/db/schema";
 import { ADMIN_COOKIE, issueSession } from "../lib/admin-auth";
 import { GET, POST } from "../app/api/admin/whatsapp/inbox/route";
 import { POST as webhook } from "../app/api/webhooks/whatsapp/route";
-import { inboxConfig, inboxConversation, receiveInboxEvent, replyWindow, sendInboxReply } from "../lib/whatsapp-inbox";
+import { inboxConfig, inboxConversation, inboxConversations, markInboxMessages, receiveInboxEvent, replyWindow, sendInboxReply } from "../lib/whatsapp-inbox";
 
 async function main() {
   delete process.env.DATABASE_URL;
@@ -103,6 +103,50 @@ async function main() {
     assert.equal(new Set([...page.messages, ...older.messages].map(m => m.id)).size, 71);
     const response = await GET(new Request(`${url}?phone=${encodeURIComponent(phone)}`, { headers: { cookie } }));
     assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
+    const attentionPhone = "+923111111111";
+    const attention = event(0, "wamid.attention.1", config.phoneId, attentionPhone.slice(1));
+    const value = attention.entry[0].changes[0].value;
+    await receiveInboxEvent(db, { entry: [{ changes: [{ field: "messages", value: { ...value,
+      contacts: [{ wa_id: attentionPhone.slice(1), profile: { name: "Synthetic profile" } }] } }] }] });
+    const thread = async () => (await inboxConversations(db, config, "3111111111"))[0];
+    assert.equal((await thread()).unreadCount, 1); assert.equal((await thread()).needsReply, true);
+    assert.equal((await thread()).contactName, "Synthetic profile");
+    assert.equal((await inboxConversations(db, config, "3111111111", "unread")).length, 1);
+    assert.equal((await inboxConversations(db, config, "3111111111", "needs_reply")).length, 1);
+    const firstIds = (await inboxConversation(db, config, attentionPhone)).messages.map(message => message.id);
+    assert.equal((await thread()).unreadCount, 1, "GET does not mutate read state");
+    await markInboxMessages(db, { ...config, phoneId: "another-shop" }, attentionPhone, firstIds, true);
+    assert.equal((await thread()).unreadCount, 1, "read actions are scoped to receiving shop");
+    await markInboxMessages(db, config, phone, firstIds, true);
+    assert.equal((await thread()).unreadCount, 1, "read actions are scoped to customer");
+    await markInboxMessages(db, config, attentionPhone, firstIds, false);
+    assert.equal((await thread()).unreadCount, 0); assert.equal((await thread()).needsReply, true, "reading does not handle");
+    await receiveInboxEvent(db, event(0, "wamid.attention.2", config.phoneId, attentionPhone.slice(1)));
+    await markInboxMessages(db, config, attentionPhone, firstIds, true);
+    assert.equal((await thread()).unreadCount, 1); assert.equal((await thread()).needsReply, true, "concurrent incoming survives older acknowledgment");
+    const allIds = (await inboxConversation(db, config, attentionPhone)).messages.map(message => message.id);
+    const actionResponse = await POST(new Request(url, { method: "POST", headers: { cookie, origin },
+      body: JSON.stringify({ action: "handled", phone: attentionPhone, ids: allIds }) }));
+    assert.equal(actionResponse.status, 200);
+    await receiveInboxEvent(db, attention);
+    assert.equal((await thread()).unreadCount, 0); assert.equal((await thread()).needsReply, false, "callback replay preserves handled/read flags");
+    assert.equal((await inboxConversations(db, config, "3111111111", "needs_reply")).length, 0);
+    await receiveInboxEvent(db, event(0, "wamid.attention.3", config.phoneId, attentionPhone.slice(1)));
+    const replyId = randomUUID();
+    const observedIds = (await inboxConversation(db, config, attentionPhone)).messages.filter(message => message.direction === "in").map(message => message.id);
+    await db.insert(schema.whatsAppMessages).values({ id: replyId, phoneNumberId: config.phoneId, phone: attentionPhone, replyTo: observedIds,
+      direction: "out", body: "Synthetic reply", state: "unknown", occurredAt: new Date() });
+    assert.equal((await thread()).needsReply, true, "unknown send does not count as a reply");
+    await db.update(schema.whatsAppMessages).set({ state: "accepted" }).where(eq(schema.whatsAppMessages.id, replyId));
+    assert.equal((await thread()).needsReply, false, "accepted reply awaits delivery without asking for duplicate reply");
+    await db.update(schema.whatsAppMessages).set({ state: "failed" }).where(eq(schema.whatsAppMessages.id, replyId));
+    assert.equal((await thread()).needsReply, true, "delivery failure restores attention");
+    await db.update(schema.whatsAppMessages).set({ state: "read" }).where(eq(schema.whatsAppMessages.id, replyId));
+    await receiveInboxEvent(db, event(0, "wamid.attention.4", config.phoneId, attentionPhone.slice(1)));
+    assert.equal((await thread()).needsReply, true, "new incoming after reply needs attention");
+    const invalidAction = await POST(new Request(url, { method: "POST", headers: { cookie, origin }, body: JSON.stringify({ action: "delete" }) }));
+    assert.equal(invalidAction.status, 400);
+    console.log("PASS unread/profile names, filtered attention lists, explicit handled action, exact-ID concurrency, replay and failed/new reply attention");
     assert.equal((await db.select().from(schema.orders)).length, 0);
     assert.equal((await db.select().from(schema.stockMovements)).length, 0);
     process.env.WHATSAPP_INBOX_ENABLED = "false";

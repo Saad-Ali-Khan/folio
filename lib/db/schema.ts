@@ -80,6 +80,10 @@ export const whatsAppMessages = pgTable("whatsapp_messages", {
   kind: text("kind").notNull().default("text"),
   state: text("state").notNull(),
   errorCode: text("error_code"),
+  contactName: text("contact_name"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  handledAt: timestamp("handled_at", { withTimezone: true }),
+  replyTo: jsonb("reply_to").$type<string[]>().notNull().default([]),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [

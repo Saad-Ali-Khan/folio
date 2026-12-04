@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "./db";
 import { codRequests, codWhatsApp, orders, whatsAppMessages as messages } from "./db/schema";
 import { consumeRequestLimit } from "./request-limits";
@@ -21,6 +21,7 @@ export function inboxConfig() {
 type Config = NonNullable<ReturnType<typeof inboxConfig>>;
 type Event = { entry: { changes?: { field?: string; value?: {
   messaging_product?: string; metadata?: { phone_number_id?: string };
+  contacts?: { wa_id?: string; profile?: { name?: string } }[];
   messages?: { id?: string; from?: string; timestamp?: string; type?: string;
     text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
   statuses?: { id?: string; recipient_id?: string; status?: string; biz_opaque_callback_data?: string; errors?: { code?: number }[] }[];
@@ -43,9 +44,11 @@ export async function receiveInboxEvent(db: Database, event: Event) {
       const kind = ["text", "button", "interactive"].includes(message.type || "") ? message.type! : "unsupported";
       const body = message.type === "text" ? message.text?.body : message.type === "button" ? message.button?.text :
         message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
+      const name = value.contacts?.find(contact => inboxPhone(contact.wa_id) === phone)?.profile?.name;
       await db.insert(messages).values({ id: randomUUID(), phoneNumberId: config.phoneId, phone, direction: "in",
         providerId: message.id, body: typeof body === "string" ? body.slice(0, 4096) : "Attachment or message type not supported in this inbox.",
-        kind, state: "received", occurredAt: new Date(Math.min(seconds * 1000, Date.now())) })
+        kind, state: "received", contactName: typeof name === "string" ? name.trim().slice(0, 120) || null : null,
+        occurredAt: new Date(Math.min(seconds * 1000, Date.now())) })
         .onConflictDoNothing({ target: [messages.phoneNumberId, messages.providerId] });
     }
     for (const status of value.statuses ?? []) {
@@ -75,12 +78,15 @@ export async function replyWindow(db: Database, config: Config, phone: string) {
   return latest ? new Date(latest.at.getTime() + day) : null;
 }
 
-export async function sendInboxReply(db: Database, input: { id: string; phone: string; body: string }) {
+export async function sendInboxReply(db: Database, input: { id: string; phone: string; body: string; replyTo?: string[] }) {
   const config = inboxConfig();
   if (!config) throw new CheckoutError("WhatsApp inbox is not enabled.", 503);
   const phone = inboxPhone(input.phone), body = input.body.trim();
   if (!phone || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(input.id) || !body || body.length > 4096) {
     throw new CheckoutError("Enter a message of up to 4,096 characters in an existing conversation.", 400);
+  }
+  if (input.replyTo !== undefined && (!Array.isArray(input.replyTo) || input.replyTo.length > 500 || input.replyTo.some(id => typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)))) {
+    throw new CheckoutError("Refresh the conversation before replying.", 400);
   }
   const claim = await db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'inbox:' + input.id}))`);
@@ -95,7 +101,10 @@ export async function sendInboxReply(db: Database, input: { id: string; phone: s
     if (!until || until.getTime() <= Date.now() + 5000) throw new CheckoutError("The reply window is closed. An approved template is required to restart this conversation.", 409);
     if (!await consumeRequestLimit(tx, `cod:whatsapp:daily:${new Date().toISOString().slice(0, 10)}`, 50, 86400) ||
         !await consumeRequestLimit(tx, `inbox:reply:${phone}`, 10, 60)) throw new CheckoutError("Message limit reached. Try again later.", 429);
-    const [row] = await tx.insert(messages).values({ id: input.id, phoneNumberId: config.phoneId, phone,
+    const observed = input.replyTo?.length ? await tx.select({ id: messages.id }).from(messages).where(and(
+      eq(messages.phoneNumberId, config.phoneId), eq(messages.phone, phone), eq(messages.direction, "in"), inArray(messages.id, input.replyTo),
+    )) : [];
+    const [row] = await tx.insert(messages).values({ id: input.id, phoneNumberId: config.phoneId, phone, replyTo: observed.map(message => message.id),
       direction: "out", body, state: "sending", occurredAt: new Date() }).returning();
     return { row, send: true };
   });
@@ -120,12 +129,38 @@ export async function sendInboxReply(db: Database, input: { id: string; phone: s
   return updated ?? (await db.select().from(messages).where(eq(messages.id, input.id)))[0];
 }
 
-export async function inboxConversations(db: Database, config: Config, search: string) {
+export async function markInboxMessages(db: Database, config: Config, phone: string, ids: string[], handled: boolean) {
+  if (!ids.length || ids.length > (handled ? 500 : 60) || ids.some(id => !/^[a-f0-9-]{36}$/i.test(id))) {
+    throw new CheckoutError("Refresh the conversation before marking messages.", 400);
+  }
+  // Exact displayed IDs prevent a concurrent incoming message being cleared.
+  const now = new Date();
+  await db.update(messages).set({ readAt: sql`coalesce(${messages.readAt}, ${now})`,
+    ...(handled ? { handledAt: sql`coalesce(${messages.handledAt}, ${now})` } : {}) }).where(and(
+    eq(messages.phoneNumberId, config.phoneId), eq(messages.phone, phone), eq(messages.direction, "in"),
+    inArray(messages.id, ids), handled ? undefined : isNull(messages.readAt),
+  ));
+}
+
+export async function inboxConversations(db: Database, config: Config, search: string, filter = "all") {
   // Bounds both the displayed page and the search input. No message bodies are exposed in the list.
+  const unreadCount = sql<number>`count(*) filter (where ${messages.direction} = 'in' and ${messages.readAt} is null)::int`;
+  // An accepted reply suppresses attention while delivery is pending. A later
+  // failed callback restores it; unknown/sending never count as a reply.
+  // Explicit outer qualifiers matter: Drizzle removes interpolated column
+  // qualifiers in select expressions, which would bind to the inner reply row.
+  const needsReply = sql<boolean>`count(*) filter (where "whatsapp_messages"."direction" = 'in' and "whatsapp_messages"."handled_at" is null
+    and not exists (select 1 from whatsapp_messages reply where reply.phone_number_id = "whatsapp_messages"."phone_number_id"
+      and reply.phone = "whatsapp_messages"."phone" and reply.direction = 'out' and reply.state in ('accepted','sent','delivered','read')
+      and reply.reply_to @> jsonb_build_array("whatsapp_messages"."id"))) > 0`;
   return db.select({ phone: messages.phone, updatedAt: sql<Date>`max(${messages.createdAt})`,
+    unreadCount, needsReply,
+    contactName: sql<string | null>`(array_agg(${messages.contactName} order by ${messages.createdAt} desc, ${messages.id} desc)
+      filter (where ${messages.contactName} is not null))[1]`,
     lastIncomingAt: sql<Date | null>`max(case when ${messages.direction} = 'in' then ${messages.occurredAt} end)` })
     .from(messages).where(and(eq(messages.phoneNumberId, config.phoneId), search ? sql`${messages.phone} like ${'%' + search + '%'}` : undefined))
-    .groupBy(messages.phone).orderBy(desc(sql`max(${messages.createdAt})`)).limit(50);
+    .groupBy(messages.phone).having(filter === "unread" ? sql`${unreadCount} > 0` : filter === "needs_reply" ? needsReply : undefined)
+    .orderBy(desc(sql`max(${messages.createdAt})`)).limit(50);
 }
 
 export async function inboxConversation(db: Database, config: Config, phone: string, before?: string) {

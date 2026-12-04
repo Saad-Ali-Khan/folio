@@ -1,7 +1,7 @@
 import { requestIsAdmin, sameOrigin } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { CheckoutError } from "@/lib/order-service";
-import { inboxConfig, inboxConversation, inboxConversations, inboxPhone, sendInboxReply } from "@/lib/whatsapp-inbox";
+import { inboxConfig, inboxConversation, inboxConversations, inboxPhone, markInboxMessages, sendInboxReply } from "@/lib/whatsapp-inbox";
 
 const headers = { "Cache-Control": "no-store" };
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers });
@@ -22,8 +22,10 @@ export async function GET(request: Request) {
       return json({ enabled: true, phone, ...await inboxConversation(await getDb(), config, phone, before) });
     }
     const search = params.get("search") || "";
+    const filter = params.get("filter") || "all";
     if (!/^\+?\d{0,15}$/.test(search)) return json({ error: "Search by phone number." }, 400);
-    return json({ enabled: true, conversations: await inboxConversations(await getDb(), config, search) });
+    if (!["all", "unread", "needs_reply"].includes(filter)) return json({ error: "Invalid inbox filter." }, 400);
+    return json({ enabled: true, conversations: await inboxConversations(await getDb(), config, search, filter) });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {
@@ -44,6 +46,14 @@ export async function POST(request: Request) {
       }
     } finally { reader.releaseLock(); }
     const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (input?.action === "read" || input?.action === "handled") {
+      const config = inboxConfig(), phone = inboxPhone(input.phone);
+      if (!config) return json({ error: "WhatsApp inbox is not enabled." }, 503);
+      if (!phone || !Array.isArray(input.ids) || input.ids.some((id: unknown) => typeof id !== "string")) return json({ error: "Invalid conversation." }, 400);
+      await markInboxMessages(await getDb(), config, phone, input.ids, input.action === "handled");
+      return json({ updated: true });
+    }
+    if (input?.action !== undefined) return json({ error: "Invalid inbox action." }, 400);
     if (typeof input?.id !== "string" || typeof input?.phone !== "string" || typeof input?.body !== "string") return json({ error: "Invalid message." }, 400);
     return json({ message: await sendInboxReply(await getDb(), input) });
   } catch (error) {

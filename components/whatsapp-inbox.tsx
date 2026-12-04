@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatPrice } from "@/lib/format";
 
 type Message = { id: string; direction: string; body: string; kind: string; state: string; errorCode: string | null; createdAt: string };
-type Thread = { phone: string; updatedAt: string; lastIncomingAt: string | null };
+type Thread = { phone: string; updatedAt: string; lastIncomingAt: string | null; unreadCount: number; needsReply: boolean; contactName: string | null };
 type Conversation = { phone: string; messages: Message[]; older: string | null; windowUntil: string | null;
   requests: { id: string; orderId: number | null; totalCents: number; expiresAt: string; delivery: { name: string }; lines: { title: string; qty: number }[];
     messageState: string | null; confirmation: string | null }[];
@@ -17,6 +17,7 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
   const [open, setOpen] = useState(false), [enabled, setEnabled] = useState<boolean>();
   const [threads, setThreads] = useState<Thread[]>([]), [conversation, setConversation] = useState<Conversation>();
   const [search, setSearch] = useState(""), [body, setBody] = useState("");
+  const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -39,14 +40,22 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
     try { await action(); } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not load messages."); }
     finally { lock.current = false; setBusy(false); }
   }
-  async function loadList() {
-    const data = await read(`${api}?search=${encodeURIComponent(search)}`);
+  async function loadList(nextFilter = filter) {
+    const data = await read(`${api}?search=${encodeURIComponent(search)}&filter=${nextFilter}`);
     setEnabled(data.enabled); setThreads(data.conversations || []);
   }
   async function loadThread(phone: string, older?: string) {
     const data = await read(`${api}?phone=${encodeURIComponent(phone)}${older ? `&before=${older}` : ""}`);
     if (!data.enabled) { setEnabled(false); setConversation(undefined); return; }
     setConversation(previous => older && previous?.phone === phone ? { ...data, messages: [...data.messages, ...previous.messages] } : data);
+    const incomingIds = (data.messages as Message[]).filter(message => message.direction === "in").map(message => message.id);
+    if (incomingIds.length) await markMessages(phone, incomingIds, "read");
+    await loadList();
+  }
+  async function markMessages(phone: string, ids: string[], action: "read" | "handled") {
+    const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, phone, ids }) });
+    if (response.status === 401) { setConversation(undefined); setThreads([]); onExpired?.(); }
+    if (!response.ok) { const result = await response.json(); throw new Error(result.error || "Could not update the conversation."); }
   }
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +63,8 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
     await run(async () => {
       const saved = pending.current;
       const input = saved?.phone === conversation.phone && saved.body === body.trim() ? saved :
-        { id: crypto.randomUUID(), phone: conversation.phone, body: body.trim() };
+        { id: crypto.randomUUID(), phone: conversation.phone, body: body.trim(),
+          replyTo: conversation.messages.filter(message => message.direction === "in").slice(-500).map(message => message.id) };
       pending.current = input;
       // Preserve the claim across reloads until the server reports its outcome.
       sessionStorage.setItem("folio-inbox-send", JSON.stringify({ id: input.id, phone: input.phone }));
@@ -66,7 +76,7 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
       setNotice(result.message.state === "accepted" ? "Accepted by WhatsApp. Delivery is not confirmed yet." :
         ["unknown", "sending"].includes(result.message.state) ? "Delivery is uncertain. Refresh to check; do not resend the same message." :
         result.message.state === "failed" ? "WhatsApp rejected this message. Check its status before composing another reply." : `Message ${result.message.state}.`);
-      await loadThread(conversation.phone); await loadList();
+      await loadThread(conversation.phone);
     });
   }
   const until = conversation?.windowUntil;
@@ -87,12 +97,18 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm text-accent">{notice}</p>}
       {enabled === false ? <p className="text-sm">The inbox is not enabled yet. Messages and replies will appear here after setup.</p> : <>
-        <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void run(loadList); }}>
+        <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void run(() => loadList()); }}>
           <label className="sr-only" htmlFor="inbox-search">Search conversations by phone number</label>
           <input id="inbox-search" type="tel" maxLength={16} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search phone number" className={style} />
           <button disabled={busy} className={style}>Search</button>
-          <button type="button" disabled={busy} className={style} onClick={() => void run(async () => { await loadList(); if (conversation) await loadThread(conversation.phone); })}>Refresh messages</button>
+          <button type="button" disabled={busy} className={style} onClick={() => void run(async () => { if (conversation) await loadThread(conversation.phone); else await loadList(); })}>Refresh messages</button>
         </form>
+        <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Filter conversations">
+          {[["all", "All"], ["unread", "Unread"], ["needs_reply", "Needs reply"]].map(([value, label]) => <button key={value} type="button"
+            aria-pressed={filter === value} disabled={busy} className={`${style} ${filter === value ? "border-accent text-accent" : ""}`}
+            onClick={() => { setFilter(value); void run(() => loadList(value)); }}>{label}</button>)}
+          <span className="text-xs text-ink/60">{threads.reduce((total, thread) => total + thread.unreadCount, 0)} unread messages in this list</span>
+        </div>
         <p className="text-xs text-ink/60">Up to 50 recent conversations. Search by number for older conversations. Refresh to see new messages. All times PKT.</p>
         <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
           <ul className="max-h-96 overflow-y-auto divide-y divide-ink/10 rounded-lg border border-ink/10">
@@ -100,10 +116,25 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
             {threads.map(thread => <li key={thread.phone}><button type="button" disabled={busy} aria-pressed={thread.phone === conversation?.phone}
               className={`w-full p-3 text-left text-sm disabled:opacity-50 ${thread.phone === conversation?.phone ? "bg-accent/10" : "hover:bg-cream"}`}
               onClick={() => void run(async () => { setBody(""); setNotice(""); pending.current = null; await loadThread(thread.phone); })}>
-              <strong>{thread.phone}</strong><span className="mt-1 block text-xs text-ink/60">{time(thread.updatedAt)}</span></button></li>)}
+              {thread.contactName && <strong className="block break-words">{thread.contactName}</strong>}
+              <span className="block">{thread.phone}</span>
+              <span className="mt-1 flex flex-wrap gap-1">
+                {thread.unreadCount > 0 && <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-white">{thread.unreadCount} unread</span>}
+                {thread.needsReply && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Needs reply</span>}
+              </span>
+              <span className="mt-1 block text-xs text-ink/60">{time(thread.updatedAt)}</span></button></li>)}
           </ul>
           {conversation ? <div className="min-w-0 space-y-3">
-            <h3 className="font-medium">{conversation.phone}</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-medium">{conversation.phone}</h3>
+              <button type="button" className={style} disabled={busy || !conversation.messages.some(message => message.direction === "in")}
+                onClick={() => void run(async () => {
+                  const ids = conversation.messages.filter(message => message.direction === "in").slice(-500).map(message => message.id);
+                  await markMessages(conversation.phone, ids, "handled");
+                  setNotice("Displayed customer messages marked handled. New incoming messages will need attention again.");
+                  await loadThread(conversation.phone);
+                })}>Mark handled</button>
+            </div>
             <div className="max-h-[32rem] space-y-3 overflow-y-auto rounded-lg border border-ink/10 p-3" aria-label="Conversation messages">
               {conversation.older && <button type="button" className="text-sm text-accent underline" disabled={busy}
                 onClick={() => void run(() => loadThread(conversation.phone, conversation.older!))}>Load older messages</button>}
