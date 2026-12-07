@@ -121,14 +121,15 @@ export async function sendInboxReply(db: Database, input: { id: string; phone: s
   return dispatchInboxMessage(db, config, claim.row);
 }
 
-async function dispatchInboxMessage(db: Database, config: Config, message: typeof messages.$inferSelect) {
+export async function dispatchInboxMessage(db: Database, config: Config, message: typeof messages.$inferSelect,
+  template?: { name: string; language: { code: string }; components: { type: string; parameters: { type: string; text: string }[] }[] }) {
   const { id, phone, body } = message;
   let state = "unknown", providerId: string | undefined, errorCode: string | undefined;
   try {
     const response = await fetch(`https://graph.facebook.com/v25.0/${config.phoneId}/messages`, {
       method: "POST", headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(10_000), body: JSON.stringify({ messaging_product: "whatsapp", to: phone.slice(1),
-        type: "text", text: { preview_url: false, body }, biz_opaque_callback_data: `inbox:${id}` }),
+      redirect: "manual", signal: AbortSignal.timeout(10_000), body: JSON.stringify({ messaging_product: "whatsapp", to: phone.slice(1),
+        ...(template ? { type: "template", template } : { type: "text", text: { preview_url: false, body } }), biz_opaque_callback_data: `inbox:${id}` }),
     });
     const result = await response.json().catch(() => null);
     if (response.ok && typeof result?.messages?.[0]?.id === "string" && result.messages[0].id.length > 0 && result.messages[0].id.length <= 512) {

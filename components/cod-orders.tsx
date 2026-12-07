@@ -5,6 +5,7 @@ import type { listCodFulfillmentOrders } from "@/lib/cod-order";
 import type { CodDelivery } from "@/lib/db/schema";
 import { formatPrice } from "@/lib/format";
 import {CodCashPanel,cashStatus,type CashDetails} from "@/components/cod-cash-panel";
+import { WhatsAppDispatch } from "@/components/whatsapp-dispatch";
 
 type FulfillmentOrder = Awaited<ReturnType<typeof listCodFulfillmentOrders>>[number];
 type Action = "packed" | "shipped" | "delivered" | "cancelled" | "refused" | "returned" | "restock" | "collected" | "remitted";
@@ -163,6 +164,7 @@ export function CodOrders({ approvalCount, onStockChanged, onExpired }: {
               </ul>
               <p>Shipping {formatPrice(order.shippingCents)} · {canCancel || canRefuse ? "Collect on delivery" : "Order total"} {formatPrice(order.totalCents)}</p>
               {order.trackingNumber && <p>Tracking number {order.trackingNumber}</p>}
+              {order.fulfillmentStatus === "shipped" && <WhatsAppDispatch orderId={order.id} phone={order.phone} tracking={order.trackingNumber} onExpired={onExpired} />}
               <CodCashPanel order={order} busy={busy} onRecord={(action,details)=>void update(order,action,details)}/>
               {order.fulfillmentStatus === "packed" && (
                 <form className="flex flex-wrap items-end gap-3" onSubmit={event => {

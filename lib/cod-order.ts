@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, exists, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "./db";
 import { books, codRequests, orderItems, orders, type CodDelivery, type Order } from "./db/schema";
 import { CheckoutError, matchesCodFulfillment, reserveBookStock, type CodFulfillmentSnapshot } from "./order-service";
@@ -41,11 +41,10 @@ export async function createCodRequest(
   items: { id: number; qty: number }[], expectedTotal: number,
 ) {
   const { lines, totalCents } = await quoteCodRequest(db, items, expectedTotal);
-  // An approved amendment needs its request row to remain linked to the order.
+  // Approved requests retain consent and confirmation history for later order updates.
   await db.delete(codRequests).where(and(
     lt(codRequests.expiresAt, new Date(Date.now() - 86_400_000)),
-    or(isNull(codRequests.orderId), exists(db.select({ id: orders.id }).from(orders)
-      .where(eq(orders.checkoutId, codRequests.id)))),
+    isNull(codRequests.orderId),
   ));
   const [created] = await db.insert(codRequests).values({
     id: randomBytes(6).toString("hex").toUpperCase(), phone, delivery, lines, totalCents,
