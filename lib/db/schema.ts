@@ -82,6 +82,7 @@ export const whatsAppMessages = pgTable("whatsapp_messages", {
   state: text("state").notNull(),
   errorCode: text("error_code"),
   contactName: text("contact_name"),
+  media: jsonb("media").$type<{ id: string; mime: string; sha256: string; filename: string | null }>(),
   readAt: timestamp("read_at", { withTimezone: true }),
   handledAt: timestamp("handled_at", { withTimezone: true }),
   replyTo: jsonb("reply_to").$type<string[]>().notNull().default([]),

@@ -23,6 +23,8 @@ type Event = { entry: { changes?: { field?: string; value?: {
   messaging_product?: string; metadata?: { phone_number_id?: string };
   contacts?: { wa_id?: string; profile?: { name?: string } }[];
   messages?: { id?: string; from?: string; timestamp?: string; type?: string;
+    image?: { id?: string; mime_type?: string; sha256?: string; caption?: string };
+    document?: { id?: string; mime_type?: string; sha256?: string; caption?: string; filename?: string };
     text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
   statuses?: { id?: string; recipient_id?: string; status?: string; biz_opaque_callback_data?: string; errors?: { code?: number }[] }[];
 } }[] }[] };
@@ -41,12 +43,19 @@ export async function receiveInboxEvent(db: Database, event: Event) {
       if (!phone || typeof message.id !== "string" || !message.id || message.id.length > 512 ||
           !Number.isInteger(seconds) || seconds <= 0 || seconds * 1000 > Date.now() + 300_000 ||
           message.type === "reaction" || message.type === "system") continue;
-      const kind = ["text", "button", "interactive"].includes(message.type || "") ? message.type! : "unsupported";
+      const attachment = message.type === "image" ? message.image : message.type === "document" ? message.document : undefined;
+      const media = attachment && typeof attachment.id === "string" && /^\d{1,64}$/.test(attachment.id) &&
+        typeof attachment.mime_type === "string" && attachment.mime_type.length <= 160 &&
+        typeof attachment.sha256 === "string" && (/^[a-f0-9]{64}$/i.test(attachment.sha256) || /^[A-Za-z0-9+/]{43}=$/.test(attachment.sha256))
+        ? { id: attachment.id, mime: attachment.mime_type.toLowerCase(), sha256: attachment.sha256,
+          filename: "filename" in attachment && typeof attachment.filename === "string" ? attachment.filename.slice(0, 240) : null } : null;
+      const kind = media ? message.type! : ["text", "button", "interactive"].includes(message.type || "") ? message.type! : "unsupported";
       const body = message.type === "text" ? message.text?.body : message.type === "button" ? message.button?.text :
-        message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
+        attachment?.caption ?? message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title;
       const name = value.contacts?.find(contact => inboxPhone(contact.wa_id) === phone)?.profile?.name;
       await db.insert(messages).values({ id: randomUUID(), phoneNumberId: config.phoneId, phone, direction: "in",
-        providerId: message.id, body: typeof body === "string" ? body.slice(0, 4096) : "Attachment or message type not supported in this inbox.",
+        providerId: message.id, body: typeof body === "string" ? body.slice(0, 4096) : media ? (kind === "image" ? "Photo" : "Document") : "Attachment or message type not supported in this inbox.",
+        media,
         kind, state: "received", contactName: typeof name === "string" ? name.trim().slice(0, 120) || null : null,
         occurredAt: new Date(Math.min(seconds * 1000, Date.now())) })
         .onConflictDoNothing({ target: [messages.phoneNumberId, messages.providerId] });

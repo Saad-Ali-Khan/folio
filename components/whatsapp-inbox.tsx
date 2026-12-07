@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatPrice } from "@/lib/format";
 
-type Message = { id: string; direction: string; body: string; kind: string; state: string; errorCode: string | null; createdAt: string };
+type Message = { id: string; direction: string; body: string; kind: string; state: string; errorCode: string | null; createdAt: string;
+  media: { filename: string | null } | null };
 type Thread = { phone: string; updatedAt: string; lastIncomingAt: string | null; unreadCount: number; needsReply: boolean; contactName: string | null };
 type Conversation = { phone: string; messages: Message[]; older: string | null; windowUntil: string | null;
   requests: { id: string; orderId: number | null; totalCents: number; expiresAt: string; delivery: { name: string }; lines: { title: string; qty: number }[];
@@ -12,6 +13,43 @@ type Conversation = { phone: string; messages: Message[]; older: string | null; 
 const api = "/api/admin/whatsapp/inbox";
 const style = "rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm disabled:opacity-50";
 const time = (value: string) => new Date(value).toLocaleString("en-PK", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" });
+
+function InboxAttachment({ message, onExpired }: { message: Message; onExpired?: () => void }) {
+  const [url, setUrl] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const objectUrl = useRef("");
+  const disposed = useRef(false);
+  useEffect(() => {
+    disposed.current = false;
+    return () => { disposed.current = true; if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); };
+  }, []);
+  const image = message.kind === "image";
+  async function load() {
+    if (busy || objectUrl.current) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(`${api}/media?id=${message.id}`, { cache: "no-store" });
+      if (response.status === 401) onExpired?.();
+      if (!response.ok) { const result = await response.json(); throw new Error(result.error || "Could not load attachment."); }
+      const blob = await response.blob();
+      if (disposed.current) return;
+      objectUrl.current = URL.createObjectURL(blob);
+      setUrl(objectUrl.current);
+    } catch (caught) { if (!disposed.current) setError(caught instanceof Error ? caught.message : "Could not load attachment."); }
+    finally { if (!disposed.current) setBusy(false); }
+  }
+  return <div className="mt-2 space-y-2">
+    {!url && <button type="button" className="text-accent underline disabled:opacity-50" disabled={busy} onClick={() => void load()}>
+      {busy ? "Loading attachment…" : image ? "View photo" : `Load document${message.media?.filename ? `: ${message.media.filename}` : ""}`}</button>}
+    {url && <>
+      {/* Authenticated bytes stay in a local object URL; Next image optimization cannot forward the admin cookie. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {image && <img src={url} alt="Customer attachment" className="max-h-80 max-w-full rounded-lg object-contain" />}
+      <a href={url} download={message.media?.filename || (image ? "photo" : "document")} className="block text-accent underline">
+        {image ? "Download photo" : `Download ${message.media?.filename || "document"}`}</a>
+    </>}
+    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+  </div>;
+}
 
 export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
   const [open, setOpen] = useState(false), [enabled, setEnabled] = useState<boolean>();
@@ -141,6 +179,7 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
               {conversation.messages.map(message => <article key={message.id} className={`max-w-[95%] rounded-lg p-3 text-sm ${message.direction === "out" ? "ml-auto bg-accent/10" : "mr-auto bg-white"}`}>
                 <p className="mb-1 text-xs font-medium">{message.direction === "out" ? "Shop" : "Customer"}</p>
                 <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                {message.direction === "in" && message.media && <InboxAttachment message={message} onExpired={onExpired} />}
                 <p className="mt-2 text-xs text-ink/60">{time(message.createdAt)} · {message.state}{message.errorCode ? ` · Error ${message.errorCode}` : ""}</p>
                 {message.kind === "cod_ack" && <p className="mt-1 text-xs text-ink/60">Automatic order acknowledgment</p>}
                 {["queued", "not_sent"].includes(message.state) && <p className="mt-1 text-xs text-amber-900">{message.state === "queued"

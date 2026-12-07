@@ -21,7 +21,7 @@ async function main(){
     await db.delete(schema.books).where(eq(schema.books.id,unused.id));
     const [order]=await db.insert(schema.orders).values({paymentMethod:'cod',status:'cash_due',totalCents:10000,shippingAddress:{name:'Synthetic buyer',address:{line1:'Synthetic address',city:'Test',country:'PK'}}}).returning();
     await db.insert(schema.orderItems).values({orderId:order.id,bookId:book.id,title:book.title,priceCents:10000,qty:1});
-    await db.insert(schema.whatsAppMessages).values({id:'backup-inbox-fixture',phoneNumberId:'fake-shop',phone:'+15555550100',direction:'in',providerId:'wamid.backup-fixture',body:'Private synthetic inbox text',state:'received',occurredAt:new Date()});
+    await db.insert(schema.whatsAppMessages).values({id:'backup-inbox-fixture',phoneNumberId:'fake-shop',phone:'+15555550100',direction:'in',providerId:'wamid.backup-fixture',body:'Private synthetic inbox text',kind:'document',media:{id:'12345',mime:'application/pdf',sha256:'a'.repeat(64),filename:'synthetic-receipt.pdf'},state:'received',occurredAt:new Date()});
     const snapshot=await takeSnapshot(db,[...migrations,{name:'9999_unapplied.sql',contents:'create table not_yet_deployed(id integer);'}]);
     assert(!snapshot.migrations.some(migration=>migration.name==='9999_unapplied.sql'),'pre-migration backup includes only applied schema');
     assert(snapshot.sequences.some(sequence=>sequence.name==='books_id_seq'&&Number(sequence.lastValue)>book.id),'sequence preserves gaps from deleted records');
