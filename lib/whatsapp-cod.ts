@@ -5,6 +5,7 @@ import { codRequests, codWhatsApp, type CodDelivery } from "./db/schema";
 import { approveCodRequest, codWhatsAppNumber, createCodRequest, pakistaniMobile } from "./cod-order";
 import { CheckoutError } from "./order-service";
 import { consumeRequestLimit } from "./request-limits";
+import { queueCodAcknowledgment, deliverCodAcknowledgment } from "./whatsapp-ack";
 
 export const COD_CONSENT_VERSION = "cod-confirmation-2026-12-02";
 export const COD_CONSENT_TEXT = "I agree to receive WhatsApp messages from Folio to confirm and manage this order request.";
@@ -157,7 +158,8 @@ export async function processCodWhatsAppEvent(db: Database, event: { entry: { ch
       if (saved.messageId !== message.context.id) continue;
       try {
         // Existing transaction checks sender/expiry/prices/stock and reserves only once.
-        await approveCodRequest(db, reference, phone);
+        await approveCodRequest(db, reference, phone, (tx, order, added) =>
+          queueCodAcknowledgment(tx, reference, order, added, message.id as string));
         await db.update(codWhatsApp).set({ confirmation: "confirmed", updatedAt: new Date() })
           .where(eq(codWhatsApp.requestId, reference));
       } catch (error) {
@@ -166,7 +168,9 @@ export async function processCodWhatsAppEvent(db: Database, event: { entry: { ch
         const [request] = await db.select().from(codRequests).where(eq(codRequests.id, reference));
         if (request?.phone === phone) await db.update(codWhatsApp).set({ confirmation: "needs_review", updatedAt: new Date() })
           .where(and(eq(codWhatsApp.requestId, reference), eq(codWhatsApp.confirmation, "pending")));
+        continue;
       }
+      await deliverCodAcknowledgment(db, reference);
     }
   }
 }

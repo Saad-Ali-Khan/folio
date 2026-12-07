@@ -1,0 +1,2 @@
+ALTER TABLE "cod_whatsapp" ADD COLUMN "acknowledgment_id" text;--> statement-breakpoint
+ALTER TABLE "cod_whatsapp" ADD CONSTRAINT "cod_whatsapp_acknowledgment_id_whatsapp_messages_id_fk" FOREIGN KEY ("acknowledgment_id") REFERENCES "public"."whatsapp_messages"("id") ON DELETE set null ON UPDATE no action;

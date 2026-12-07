@@ -102,7 +102,8 @@ function sameDelivery(saved: unknown, requested: CodDelivery) {
     current?.address?.country === requested.address.country;
 }
 
-export async function approveCodRequest(db: Database, id: string, senderPhone: string) {
+export async function approveCodRequest(db: Database, id: string, senderPhone: string,
+  onApproved?: (tx: Database, order: Order, addedToExisting: boolean) => Promise<void>) {
   return db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'cod:' + senderPhone}))`);
     const [request] = await tx.select().from(codRequests).where(eq(codRequests.id, id)).for("update");
@@ -153,6 +154,7 @@ export async function approveCodRequest(db: Database, id: string, senderPhone: s
       orderId: order.id, bookId: line.bookId, title: line.title, priceCents: line.priceCents, qty: line.qty,
     })));
     await tx.update(codRequests).set({ orderId: order.id }).where(eq(codRequests.id, id));
+    if (onApproved) await onApproved(tx as Database, order, Boolean(open));
     return order;
   });
 }

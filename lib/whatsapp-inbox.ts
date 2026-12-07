@@ -109,12 +109,17 @@ export async function sendInboxReply(db: Database, input: { id: string; phone: s
     return { row, send: true };
   });
   if (!claim.send) return claim.row;
+  return dispatchInboxMessage(db, config, claim.row);
+}
+
+async function dispatchInboxMessage(db: Database, config: Config, message: typeof messages.$inferSelect) {
+  const { id, phone, body } = message;
   let state = "unknown", providerId: string | undefined, errorCode: string | undefined;
   try {
     const response = await fetch(`https://graph.facebook.com/v25.0/${config.phoneId}/messages`, {
       method: "POST", headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(10_000), body: JSON.stringify({ messaging_product: "whatsapp", to: phone.slice(1),
-        type: "text", text: { preview_url: false, body }, biz_opaque_callback_data: `inbox:${input.id}` }),
+        type: "text", text: { preview_url: false, body }, biz_opaque_callback_data: `inbox:${id}` }),
     });
     const result = await response.json().catch(() => null);
     if (response.ok && typeof result?.messages?.[0]?.id === "string" && result.messages[0].id.length > 0 && result.messages[0].id.length <= 512) {
@@ -124,9 +129,26 @@ export async function sendInboxReply(db: Database, input: { id: string; phone: s
     }
   } catch { /* An ambiguous transport result must never trigger an automatic resend. */ }
   const [updated] = await db.update(messages).set({ state, providerId, errorCode }).where(and(
-    eq(messages.id, input.id), eq(messages.state, "sending"),
+    eq(messages.id, id), eq(messages.state, "sending"),
   )).returning();
-  return updated ?? (await db.select().from(messages).where(eq(messages.id, input.id)))[0];
+  return updated ?? (await db.select().from(messages).where(eq(messages.id, id)))[0];
+}
+
+export async function sendQueuedAcknowledgment(db: Database, id: string) {
+  const config = inboxConfig();
+  if (!config) return;
+  const claim = await db.transaction(async tx => {
+    const [row] = await tx.select().from(messages).where(and(eq(messages.id, id),
+      eq(messages.phoneNumberId, config.phoneId), eq(messages.direction, "out"), eq(messages.kind, "cod_ack"))).for("update");
+    if (!row || row.state !== "queued") return null;
+    const until = await replyWindow(tx as Database, config, row.phone);
+    let blocked: string | null = !until || until.getTime() <= Date.now() + 5000 ? "reply_window_closed" : null;
+    if (!blocked && !await consumeRequestLimit(tx, `cod:whatsapp:daily:${new Date().toISOString().slice(0, 10)}`, 50, 86400)) blocked = "daily_limit";
+    const [updated] = await tx.update(messages).set({ state: blocked ? "not_sent" : "sending", errorCode: blocked })
+      .where(eq(messages.id, id)).returning();
+    return blocked ? null : updated;
+  });
+  if (claim) return dispatchInboxMessage(db, config, claim);
 }
 
 export async function markInboxMessages(db: Database, config: Config, phone: string, ids: string[], handled: boolean) {

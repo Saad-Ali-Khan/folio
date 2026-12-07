@@ -142,6 +142,10 @@ export function WhatsAppInbox({ onExpired }: { onExpired?: () => void }) {
                 <p className="mb-1 text-xs font-medium">{message.direction === "out" ? "Shop" : "Customer"}</p>
                 <p className="whitespace-pre-wrap break-words">{message.body}</p>
                 <p className="mt-2 text-xs text-ink/60">{time(message.createdAt)} · {message.state}{message.errorCode ? ` · Error ${message.errorCode}` : ""}</p>
+                {message.kind === "cod_ack" && <p className="mt-1 text-xs text-ink/60">Automatic order acknowledgment</p>}
+                {["queued", "not_sent"].includes(message.state) && <p className="mt-1 text-xs text-amber-900">{message.state === "queued"
+                  ? "Waiting for the confirmation callback to finish. Refresh before replying manually."
+                  : "Acknowledgment was not sent. Review this conversation and contact the customer if needed."}</p>}
                 {["unknown", "sending"].includes(message.state) && <p className="mt-1 text-xs text-amber-900">Delivery uncertain. Refresh before sending again.</p>}
               </article>)}
             </div>

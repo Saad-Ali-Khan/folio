@@ -62,6 +62,7 @@ export const codWhatsApp = pgTable("cod_whatsapp", {
   state: text("state").notNull().default("sending"),
   messageId: text("message_id").unique(),
   confirmation: text("confirmation").notNull().default("pending"),
+  acknowledgmentId: text("acknowledgment_id").references(() => whatsAppMessages.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
