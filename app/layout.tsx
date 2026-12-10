@@ -38,7 +38,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="storefront-container storefront-footer-inner">
               <div><p className="storefront-footer-brand">FOLIO.</p><p>Books worth keeping.</p></div>
               <p>Independent bookshop · Delivery across Pakistan</p>
-              <Link href="/reading-tools" className="storefront-admin-link">Reading tools ↗</Link>
               <Link href="/admin" className="storefront-admin-link">Manage inventory ↗</Link>
             </div>
           </footer>

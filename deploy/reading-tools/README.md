@@ -1,33 +1,33 @@
-# Folio reading tools
+# Internal Folio reading analytics
 
-These snapshots belong to the Folio repository. The storefront footer opens `/reading-tools`; Next.js temporarily redirects the hub, `/instagram` and `/goodreads` to the independently deployed `folio-reading-tools` Worker. Each tool links back to the hub, and the hub links back to the store. The storefront integration requires the next normal storefront deployment.
+These pages are for authenticated Folio administrators. The public storefront footer must not link to them. After unlocking inventory at /admin, choose Internal reading analytics. The /reading-tools routes validate the existing admin session before requesting any HTML. They do not redirect the browser to the separate Worker.
 
-The Worker reads only three allowlisted HTML object keys from the existing private `folio-reading-tools` R2 bucket through the `READING_TOOLS` binding. It accepts GET/HEAD only. No shop database, checkout, inventory, WhatsApp settings or seller accounts are connected to these snapshots. Instagram listings are external reference listings, not inventory customers can buy through Folio.
+The separate folio-reading-tools Worker reads three allowlisted HTML objects from the private folio-reading-tools R2 bucket. It also requires a separate READING_TOOLS_TOKEN bearer secret. Missing configuration fails closed; anonymous and forged requests cannot read the bucket. Both layers return private, no-store and noindex headers. The gateway uses a fixed upstream address, omits browser cookies and arbitrary query parameters, refuses redirects and limits responses to 1 MiB.
 
-## Included snapshots
+## Deploy the privacy correction
 
-- `goodreads.html`: embedded historical Goodbooks-10k rankings, title/author search, category selection and CSV export. Attribution and the CC BY-SA 4.0 link remain inside the page. Ratings and rating counts are historical, not live Goodreads statistics. Category lists overlap.
-- `instagram.html`: seller listings with search, seller/availability filters and sorting. Prices and availability reflect source posts and can be stale; confirm with the seller. Existing post links remain intact.
-- `index.html`: the navigation hub.
+From PowerShell at the repository root:
 
-The HTML files include the uploaded data, so the current snapshots are versioned with the application. Generated Wrangler bundles and local credentials are excluded from Git. No paid API or new dependency is required to browse these pages.
+~~~powershell
+wsl --exec bash /mnt/c/Users/xsaaa/Documents/Codex/2026-11-11/ho/folio/deploy/cloudflare/secure-reading-tools.sh
+~~~
 
-## Check and publish
+The launcher uses the existing Ubuntu Node 24 and Wrangler login, creates a fresh source-only release, generates a server-to-server secret without printing it, protects the tools Worker first and verifies anonymous 401 responses, publishes that same secret to Folio, then builds/deploys Folio and checks its unauthenticated routes. It removes the temporary secret file on exit. It does not modify the shop's existing WhatsApp switches, inventory or R2 objects. If the storefront build fails after the tools Worker is protected, direct access stays denied. Rerunning rotates the gateway secret on both Workers.
 
-From the repository root:
+Until this release runs successfully, the previous public deployment is unchanged. Previously downloaded copies cannot be revoked. The older pages allowed five-minute browser caching.
 
-```powershell
+## Versioned snapshots
+
+- goodreads.html: 999 unique books across 28 overlapping Top 100 lists, category/title/author filtering and CSV download. Historical Goodbooks-10k data, with original attribution and CC BY-SA 4.0 notice retained.
+- instagram.html: 372 external seller listings with search, seller/status filters and sorting. Prices/availability can be stale; these are internal reference records, not Folio shop inventory.
+- index.html: tools navigation hub.
+
+These data snapshots are versioned in the repository. Access control applies to deployed web access; collaborators who can read the repository can also read its committed snapshots. Generated Wrangler files and local credentials are excluded from Git.
+
+## Local verification
+
+~~~powershell
 node --test scripts/test-reading-tools.mjs
-npx wrangler deploy --config deploy/reading-tools/wrangler.jsonc --dry-run --outdir .folio-cloudflare/reading-tools-check
-```
-
-To publish an intentional snapshot refresh to the existing bucket, review the HTML first, then run:
-
-```powershell
-npx wrangler r2 object put folio-reading-tools/index.html --file deploy/reading-tools/index.html --content-type "text/html; charset=utf-8" --remote
-npx wrangler r2 object put folio-reading-tools/instagram.html --file deploy/reading-tools/instagram.html --content-type "text/html; charset=utf-8" --remote
-npx wrangler r2 object put folio-reading-tools/goodreads.html --file deploy/reading-tools/goodreads.html --content-type "text/html; charset=utf-8" --remote
-npx wrangler deploy --config deploy/reading-tools/wrangler.jsonc
-```
-
-These commands update the separate tools Worker/bucket. Deploy Folio normally for footer or Next.js redirect changes. They do not import external seller listings into the shop catalog. Public page caching is five minutes; snapshot changes may take that long to appear.
+npx tsx scripts/test-reading-tools-auth.ts
+npm run typecheck
+~~~

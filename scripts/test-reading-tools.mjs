@@ -1,7 +1,26 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker from '../deploy/reading-tools/worker.mjs';
+import implementation from '../deploy/reading-tools/worker.mjs';
+
+const testToken = 'internal-test-only-token-'.repeat(3);
+const worker = { fetch(request, env) {
+  const headers = new Headers(request.headers); headers.set('authorization', 'Bearer ' + testToken);
+  return implementation.fetch(new Request(request, { headers }), { ...env, READING_TOOLS_TOKEN: testToken });
+} };
+
+test('anonymous and forged requests fail before accessing private data; missing configuration fails closed', async () => {
+  let reads = 0;
+  const bucket = { get: async () => { reads++; throw Error('Must not read'); }, head: async () => { reads++; throw Error('Must not read'); } };
+  for (const method of ['GET', 'HEAD']) for (const path of ['', '/reading-tools', '/reading-tools/goodreads', '/reading-tools/instagram']) {
+    for (const authorization of ['', 'Bearer wrong', testToken]) {
+      const response = await implementation.fetch(new Request('https://tools.example' + path, { method, headers: { authorization } }), { READING_TOOLS: bucket, READING_TOOLS_TOKEN: testToken });
+      assert.equal(response.status, 401); assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    }
+    assert.equal((await implementation.fetch(new Request('https://tools.example' + path, { method }), { READING_TOOLS: bucket })).status, 503);
+  }
+  assert.equal(reads, 0);
+});
 
 const root = new URL('../deploy/reading-tools/', import.meta.url);
 const html = name => readFileSync(new URL(name, root), 'utf8');

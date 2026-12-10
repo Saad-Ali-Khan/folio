@@ -1,1 +1,2 @@
 scripts/ocr/*.sh text eol=lf
+deploy/cloudflare/*.sh text eol=lf
