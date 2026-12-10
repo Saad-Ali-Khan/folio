@@ -33,7 +33,9 @@ export async function serveReadingTools(request: Request, paths: string[] = [], 
       } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
       body = new Uint8Array(bytes); let offset = 0; for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
     }
-    return new Response(body as BodyInit | null, { headers: { ...readingToolsHeaders, 'Content-Type': 'text/html; charset=utf-8' } });
+    // Keep all tool navigation within the existing /api/admin session-cookie scope.
+    const html = body ? new TextDecoder().decode(body).replaceAll('href="/reading-tools', 'href="/api/admin/reading-tools') : null;
+    return new Response(html, { headers: { ...readingToolsHeaders, 'Content-Type': 'text/html; charset=utf-8' } });
   } catch {
     return new Response('Internal analytics unavailable. Try again later.', { status: 503, headers: readingToolsHeaders });
   }

@@ -70,7 +70,7 @@ export function InventoryManager(){
   {error&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}{notice&&<p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-accent">{notice}</p>}
   {/* Full document navigation: this endpoint returns a standalone HTML tool, not a React page. */}
   {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-  <a href="/reading-tools" className="mt-6 inline-block text-sm text-accent underline underline-offset-4">Internal reading analytics ↗</a>
+  <a href="/api/admin/reading-tools" className="mt-6 inline-block text-sm text-accent underline underline-offset-4">Internal reading analytics ↗</a>
   <WhatsAppInbox onExpired={onOrderSessionExpired} />
   <CodRequests onApproved={()=>{setApprovalCount(count=>count+1);void load();}} />
   <CodOrders approvalCount={approvalCount} onStockChanged={load} onExpired={onOrderSessionExpired} />

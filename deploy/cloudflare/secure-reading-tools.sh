@@ -36,7 +36,7 @@ npm run deploy:cloudflare
 npm run monitor:production
 node --input-type=module <<'NODE'
 for(const path of ['/reading-tools','/reading-tools/goodreads','/reading-tools/instagram']) {
- const r=await fetch('https://folio.saadalik11.workers.dev'+path,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});
+ const r=await fetch('https://folio.saadalik11.workers.dev/api/admin'+path,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});
  if(r.status!==401||r.headers.get('cache-control')!=='private, no-store')throw Error('Folio analytics authentication check failed: '+path);
 }
 console.log('PASS internal analytics requires Folio admin login; public access blocked. Open /admin and choose Internal reading analytics.');

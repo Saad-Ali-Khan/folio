@@ -1,10 +1,17 @@
-import { serveReadingTools } from '@/lib/reading-tools';
+import { readingToolsHeaders } from '@/lib/reading-tools';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ path?: string[] }> };
 export async function GET(request: Request, context: Context) {
-  return serveReadingTools(request, (await context.params).path);
+  const paths = (await context.params).path ?? [];
+  if (paths.length > 1 || (paths.length === 1 && !['goodreads', 'instagram'].includes(paths[0]))) {
+    return new Response('Not found', { status: 404, headers: readingToolsHeaders });
+  }
+  return new Response(null, { status: 307, headers: {
+    ...readingToolsHeaders,
+    Location: '/api/admin/reading-tools' + (paths.length ? '/' + paths[0] : ''),
+  } });
 }
 export async function HEAD(request: Request, context: Context) {
-  return serveReadingTools(request, (await context.params).path);
+  return GET(request, context);
 }

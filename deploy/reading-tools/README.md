@@ -1,6 +1,6 @@
 # Internal Folio reading analytics
 
-These pages are for authenticated Folio administrators. The public storefront footer must not link to them. After unlocking inventory at /admin, choose Internal reading analytics. The /reading-tools routes validate the existing admin session before requesting any HTML. They do not redirect the browser to the separate Worker.
+These pages are for authenticated Folio administrators. The public storefront footer must not link to them. After unlocking inventory at /admin, choose Internal reading analytics. The /api/admin/reading-tools routes validate the existing admin session before requesting any HTML, within the existing /api/admin cookie scope. Legacy /reading-tools links redirect to these fixed same-origin paths. They do not redirect the browser to the separate Worker.
 
 The separate folio-reading-tools Worker reads three allowlisted HTML objects from the private folio-reading-tools R2 bucket. It also requires a separate READING_TOOLS_TOKEN bearer secret. Missing configuration fails closed; anonymous and forged requests cannot read the bucket. Both layers return private, no-store and noindex headers. The gateway uses a fixed upstream address, omits browser cookies and arbitrary query parameters, refuses redirects and limits responses to 1 MiB.
 
