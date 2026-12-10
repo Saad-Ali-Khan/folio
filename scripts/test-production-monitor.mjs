@@ -30,6 +30,12 @@ test("streamed HTTP 200 catalog failure is rejected", async () => {
   assert.equal(report.results[0].attempts, 2);
 });
 
+test("editorial catalog failure copy is rejected despite a healthy footer", async () => {
+  const report = await monitorProduction({ ...options, fetchImpl: async url => url.pathname === "/"
+    ? new Response("The shelf is taking a moment. Books worth keeping.", { headers: { "content-type": "text/html" } }) : healthy(url) });
+  assert.equal(report.passed, false);
+});
+
 test("one transient failure recovers on retry", async () => {
   let calls = 0;
   const report = await monitorProduction({ ...options, fetchImpl: async url => {

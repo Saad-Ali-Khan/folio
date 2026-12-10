@@ -29,10 +29,10 @@ export function AddToCartButton({
         setAdded(true);
         window.setTimeout(() => setAdded(false), 1600);
       }}
-      className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+      className={`storefront-add px-4 py-2 text-sm font-medium transition-colors ${
         disabled
           ? "cursor-not-allowed bg-ink/10 text-ink/40"
-          : "bg-ink text-cream hover:bg-accent"
+          : "bg-accent text-cream hover:bg-ink"
       } ${className}`}
     >
       {disabled ? "Sold out" : added ? "Added" : label}

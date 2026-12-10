@@ -32,7 +32,7 @@ export function BookCover({
           sizes={sizes}
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : "auto"}
-          className="object-cover"
+          className="object-contain"
           onError={() => setFailed(true)}
         />
       ) : (

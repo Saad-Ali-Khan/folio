@@ -1,0 +1,19 @@
+{
+  "name": "Classic storefront before warm editorial redesign",
+  "commit": "81377122e068419a81c9d781fe34672e406909f7",
+  "createdAt": "2026-12-07T15:01:03.705Z",
+  "files": {
+    "app/page.tsx": "8b64e28971ade2584e44d1441f3a84a413c3b5fca3a841eee3b0b5fd3c512cc6",
+    "app/layout.tsx": "10083de639212bdb41b69b52e96d3961e7f8b141f943cb15a6a470593c63e23b",
+    "app/globals.css": "88f5f2895587acceb616696d6c27ce64cc6d9a3feff42ca3b47d0ddebc4ab2bd",
+    "app/books/[slug]/page.tsx": "9ec52d4a540db4eb8da5c53cf3049c2a784b4a184d7291dcd2a6412bfd0fc830",
+    "app/cart/page.tsx": "6e03b03a47d9452033b3da11fb091d3a56d4c5cadc11da573152653411c22a1b",
+    "components/header.tsx": "9742e99641f1c07723a83b369ce7d953de2d7433ab1253dfd4c2551dd4b1a6e9",
+    "components/catalog.tsx": "5707f472909b6fdf908a89911602f4caf71188c955cf83ab599af722e121df60",
+    "components/book-card.tsx": "c49d542d6f287b2cf110f5613ab4c0d34e0a3c1c33c063a1deb547ae477ccc07",
+    "components/book-cover.tsx": "710af0c37758bb9f2fbd3685e252d2d2c7b3b56a9909bb03dd68749c86c12666",
+    "components/search-form.tsx": "31fcf9213235c15d0b13831e27f00e8e4d3c516d7f577632a37ea36688c8feb3",
+    "components/add-to-cart.tsx": "bd2324a99d7c4b414240e816f77c9a3f530dd7016d27fa8ecc6e726765e8228a",
+    "components/cart-view.tsx": "f140592cf91cd246cbe3480a9f9dfb9bd9c92db3dba061c2b4d275cef945a10e"
+  }
+}

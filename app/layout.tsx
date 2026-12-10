@@ -33,12 +33,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-cream text-ink">
         <CartProvider>
           <Header />
-          <main className="flex-1">{children}</main>
-          <footer className="border-t border-ink/10">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-ink/60 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p className="font-display text-lg text-ink">Folio.</p>
-              <p>Books worth keeping. Delivery within Pakistan.</p>
-              <Link href="/admin" className="text-xs hover:text-accent">Manage inventory</Link>
+          <main id="main-content" className="flex-1">{children}</main>
+          <footer className="storefront-footer">
+            <div className="storefront-container storefront-footer-inner">
+              <div><p className="storefront-footer-brand">FOLIO.</p><p>Books worth keeping.</p></div>
+              <p>Independent bookshop · Delivery across Pakistan</p>
+              <Link href="/admin" className="storefront-admin-link">Manage inventory ↗</Link>
             </div>
           </footer>
         </CartProvider>

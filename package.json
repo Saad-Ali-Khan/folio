@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "storefront:restore": "node scripts/restore-storefront.mjs",
     "ocr:prepare": "tsx scripts/ocr/benchmark.ts prepare",
     "ocr:report": "tsx scripts/ocr/benchmark.ts report",
     "ocr:replay": "tsx scripts/ocr/replay-catalog.ts",

@@ -1,24 +1,11 @@
-export function SearchForm() {
-  return (
-    <form
-      action="/"
-      method="get"
-      role="search"
-      className="flex items-center gap-2"
-    >
-      <input
-        type="search"
-        name="q"
-        placeholder="Search by title or author"
-        aria-label="Search books"
-        className="w-full rounded-full border border-ink/15 bg-white/70 px-4 py-2.5 text-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-      />
-      <button
-        type="submit"
-        className="shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-cream transition-colors hover:bg-ink"
-      >
-        Search
-      </button>
-    </form>
-  );
+import { SearchIcon } from "./storefront-icons";
+
+export function SearchForm({ defaultValue = "", shelf }: { defaultValue?: string; shelf?: string | string[] }) {
+  return <form action="/#catalog" method="get" role="search" className="storefront-search">
+    <label htmlFor="catalog-search" className="sr-only">Search books by title or author</label>
+    <SearchIcon />
+    {(shelf === "available" || shelf === "under-2000") && <input type="hidden" name="shelf" value={shelf} />}
+    <input id="catalog-search" type="search" name="q" maxLength={100} defaultValue={defaultValue} placeholder="Find a title or author" />
+    <button type="submit">Search</button>
+  </form>;
 }

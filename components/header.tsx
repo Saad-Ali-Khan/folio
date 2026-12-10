@@ -2,31 +2,36 @@
 
 import Link from "next/link";
 import { useCart } from "./cart-provider";
+import { ArrowUpRight, BagIcon } from "./storefront-icons";
+import { FREE_SHIPPING_AT } from "@/lib/store-policy";
+import { formatPrice } from "@/lib/format";
 
 export function Header() {
   const { count, ready } = useCart();
 
   return (
-    <header className="sticky top-0 z-20 border-b border-ink/10 bg-cream/90 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+    <header className="storefront-header">
+      <a href="#main-content" className="storefront-skip">Skip to content</a>
+      <div className="storefront-announcement">Independent bookshop · Pakistan <span aria-hidden="true">/</span> Free shipping from {formatPrice(FREE_SHIPPING_AT)}</div>
+      <div className="storefront-masthead storefront-container">
         <Link
           href="/"
-          className="font-display text-2xl leading-none tracking-tight"
+          aria-label="Folio home" className="storefront-wordmark"
         >
-          Folio<span className="text-accent">.</span>
+          FOLIO<span className="storefront-tagline">Books, without the noise.</span>
         </Link>
-        <nav className="flex items-center gap-5 text-sm">
+        <nav className="storefront-nav" aria-label="Main navigation">
           <Link
-            href="/"
-            className="text-ink/70 transition-colors hover:text-accent"
+            href="/#catalog"
+            className="storefront-shop-link"
           >
-            Catalog
+            Shop the shelf <ArrowUpRight />
           </Link>
           <Link
             href="/cart"
-            className="rounded-full border border-ink/15 px-4 py-1.5 font-medium transition-colors hover:border-accent hover:text-accent"
+            className="storefront-cart" aria-label={`Cart${ready && count > 0 ? `, ${count} ${count === 1 ? "book" : "books"}` : ""}`}
           >
-            Cart{ready && count > 0 ? ` (${count})` : ""}
+            <BagIcon /><span>Cart</span><span className="storefront-cart-count">{ready ? count : 0}</span>
           </Link>
         </nav>
       </div>

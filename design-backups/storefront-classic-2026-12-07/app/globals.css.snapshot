@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-cream: #f8f4ec;
+  --color-parchment: #efe6d6;
+  --color-ink: #211d17;
+  --color-accent: #1f5138;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+    Palatino, Georgia, serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: #cfe0d3;
+}

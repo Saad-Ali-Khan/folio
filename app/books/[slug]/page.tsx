@@ -11,6 +11,7 @@ import { readWithRetry } from "@/lib/db/read";
 import { bookEditions, bookPhotos, books } from "@/lib/db/schema";
 import { formatPrice } from "@/lib/format";
 import { publicEdition } from "@/lib/public-edition";
+import { FREE_SHIPPING_AT, SHIPPING_FEE } from "@/lib/store-policy";
 
 // Book pages resolve their slug before rendering so unknown titles get a real
 // 404 status instead of a streamed soft 404.
@@ -61,7 +62,7 @@ export default async function BookPage({
   const displayEdition = publicEdition(book.isbn, edition);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
+    <div className="storefront-container py-8 sm:py-12">
       <Link
         href="/"
         className="text-sm text-ink/60 underline-offset-4 transition-colors hover:text-accent hover:underline"
@@ -69,15 +70,17 @@ export default async function BookPage({
         ← Back to catalog
       </Link>
 
-      <div className="mt-8 grid gap-10 md:grid-cols-[300px_1fr] lg:gap-14">
+      <div className="mt-8 grid gap-10 md:grid-cols-[minmax(240px,360px)_1fr] lg:gap-16">
         <div className="space-y-5">
+          <div className="flex justify-center bg-parchment px-8 py-10">
           <BookCover
             src={book.coverUrl}
             title={book.title}
             eager
-            className="aspect-[2/3] w-full max-w-[300px] shadow-md ring-1 ring-ink/5"
+            className="aspect-[2/3] w-full max-w-[260px] shadow-md ring-1 ring-ink/5"
             sizes="(max-width: 768px) 60vw, 300px"
           />
+          </div>
           {photo && (
             <figure>
               {/* This endpoint serves an already resized WebP photograph. */}
@@ -96,7 +99,7 @@ export default async function BookPage({
           <p className="text-xs uppercase tracking-[0.18em] text-accent">
             {book.author}
           </p>
-          <h1 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">
+          <h1 className="mt-3 text-4xl font-bold leading-tight tracking-[-0.04em] sm:text-5xl">
             {book.title}
           </h1>
           <p className="mt-4 text-2xl font-medium">
@@ -140,7 +143,7 @@ export default async function BookPage({
               displayEdition[key] ? <div key={key}><dt className="text-ink/50">{label}</dt><dd className="mt-0.5">{displayEdition[key]}</dd></div> : null)}
             <div>
               <dt className="text-ink/50">Shipping</dt>
-              <dd className="mt-0.5">Calculated at checkout</dd>
+              <dd className="mt-0.5">{formatPrice(SHIPPING_FEE)} nationwide · Free from {formatPrice(FREE_SHIPPING_AT)}</dd>
             </div>
           </dl>
           {displayEdition.source && <p className="mt-3 text-xs text-ink/50">Edition details from <a href={displayEdition.source} target="_blank" rel="noopener noreferrer" className="underline">{displayEdition.catalog}</a>, matched by ISBN.</p>}

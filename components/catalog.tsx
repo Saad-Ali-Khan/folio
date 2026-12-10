@@ -1,7 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { connection } from "next/server";
-import { and, eq, gt, count, ilike, or, sql } from "drizzle-orm";
+import { and, eq, gt, lt, count, ilike, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { readWithRetry } from "@/lib/db/read";
 import { books, type Book } from "@/lib/db/schema";
@@ -10,17 +9,10 @@ import { BookCard } from "./book-card";
 type SearchParams = Promise<{
   q?: string | string[];
   page?: string | string[];
+  shelf?: string | string[];
 }>;
 
 const PER_PAGE = 12;
-
-function Cmd({ children }: { children: ReactNode }) {
-  return (
-    <code className="rounded bg-parchment px-1.5 py-0.5 font-mono text-xs">
-      {children}
-    </code>
-  );
-}
 
 export async function Catalog({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
@@ -29,7 +21,14 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
   const requestedPage =
     typeof params.page === "string" ? Number.parseInt(params.page, 10) : 1;
   const page =
-    Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000 ? requestedPage : 1;
+  const shelf = params.shelf === "available" || params.shelf === "under-2000" ? params.shelf : "all";
+  const shelfHref = (target: string) => {
+    const next = new URLSearchParams();
+    if (query) next.set("q", query);
+    if (target !== "all") next.set("shelf", target);
+    return `/${next.size ? `?${next}` : ""}#catalog`;
+  };
 
   // Readings must never be baked into the static shell, and the embedded
   // PGlite driver reads the clock while querying.
@@ -45,7 +44,8 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
       ? or(ilike(books.title, `%${query}%`), ilike(books.author, `%${query}%`))
       : undefined;
 
-    const filter = and(eq(books.status, "published"), gt(books.priceCents, 0), searchFilter);
+    const filter = and(eq(books.status, "published"), gt(books.priceCents, 0), searchFilter,
+      shelf === "available" ? gt(books.stock, 0) : shelf === "under-2000" ? lt(books.priceCents, 200000) : undefined);
     const readPage = () => db
       .select({ book: books, total: sql<number>`count(*) over()`.mapWith(Number) })
       .from(books)
@@ -69,13 +69,12 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
 
   if (failed) {
     return (
-      <section className="mb-16 rounded-lg border border-ink/10 bg-white/60 p-6">
-        <h2 className="font-display text-xl">The catalog is not ready yet</h2>
+      <section className="editorial-empty" role="status">
+        <h3 className="font-display text-xl">The shelf is taking a moment</h3>
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink/70">
-          Run <Cmd>npm run db:generate</Cmd>, then <Cmd>npm run db:setup</Cmd>{" "}
-          and <Cmd>npm run db:seed</Cmd>, then reload this page. If you set{" "}
-          <Cmd>DATABASE_URL</Cmd>, make sure that database is reachable.
+          We couldn’t load the books right now. Please try again shortly.
         </p>
+        <Link href={shelfHref(shelf)} className="storefront-text-link">Try loading the shelf again ↗</Link>
       </section>
     );
   }
@@ -87,24 +86,26 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
   const pageHref = (target: number) => {
     const params = new URLSearchParams();
     if (query) params.set("q", query);
+    if (shelf !== "all") params.set("shelf", shelf);
     if (target > 1) params.set("page", String(target));
     const queryString = params.toString();
-    return queryString ? `/?${queryString}` : "/";
+    return queryString ? `/?${queryString}#catalog` : "/#catalog";
   };
 
   return (
-    <section className="pb-20">
-      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-t border-ink/10 pt-6">
-        <h2 className="font-display text-2xl">
-          {query ? `Results for “${query}”` : "The shelf"}
-        </h2>
-        <p className="text-sm text-ink/60">
-          {total === 0 ? "No books" : `Showing ${start}–${end} of ${total}`}
+    <div>
+      <div className="editorial-browse-bar">
+        <nav className="editorial-filters" aria-label="Browse the shelf">
+          {[["all", "All books"], ["available", "Available now"], ["under-2000", "Under Rs 2,000"]].map(([value, label]) =>
+            <Link key={value} href={shelfHref(value)} className="editorial-filter" aria-current={shelf === value ? "page" : undefined}>{label}</Link>)}
+        </nav>
+        <p className="editorial-result-count" role="status">
+          {query && <span>“{query}” · </span>}{total === 0 ? "No books found" : rows.length ? `${start}–${end} of ${total} books` : "No books on this page"}
         </p>
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-lg border border-ink/10 bg-white/50 p-10 text-center">
+        <div className="editorial-empty">
           <p className="font-display text-xl">
             Nothing on the shelf matches that.
           </p>
@@ -112,14 +113,14 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
             Try a different title or author, or browse everything.
           </p>
           <Link
-            href="/"
+            href="/#catalog"
             className="mt-4 inline-block text-sm font-medium text-accent underline-offset-4 hover:underline"
           >
             Clear search
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4">
+        <div className="editorial-book-grid">
           {rows.map((book, index) => (
             <BookCard key={book.id} book={book} eager={index < 4} />
           ))}
@@ -160,6 +161,6 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
           )}
         </nav>
       )}
-    </section>
+    </div>
   );
 }

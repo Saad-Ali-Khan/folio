@@ -28,7 +28,7 @@ const checks = [
     validate(response, body) {
       return response.status === 200 && response.headers.get("content-type")?.includes("text/html") &&
         body.includes("Books worth keeping.") &&
-        !/The catalog is not ready yet|We dropped the book|Application error|data-dgst=/i.test(body);
+        !/The catalog is not ready yet|The shelf is taking a moment|We dropped the book|Application error|data-dgst=/i.test(body);
     },
   },
   {
