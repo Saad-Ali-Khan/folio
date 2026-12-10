@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
   // Keep database work in the active request in both environments.
   cacheComponents: false,
   partialPrefetching: false,
+  async redirects() {
+    const readingTools = "https://folio-reading-tools.saadalik11.workers.dev/reading-tools";
+    return ["", "/instagram", "/goodreads"].map(path => ({
+      source: "/reading-tools" + path,
+      destination: readingTools + path,
+      permanent: false,
+    }));
+  },
   ...(cloudflare ? { experimental: { cpus: 2 } } : {
     serverExternalPackages: ["@electric-sql/pglite", "postgres", "@neondatabase/serverless", "ws", "undici", "twilio", "sharp", "tesseract.js", "@tesseract.js-data/eng"],
     outputFileTracingIncludes: {
