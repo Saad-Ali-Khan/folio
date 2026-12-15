@@ -1,3 +1,4 @@
+import {bookUrl,describe,imageFor,product,safeJson} from '@/lib/shop-seo';
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -29,6 +30,11 @@ const getBook = cache(async (slug: string) => {
   return book ?? null;
 });
 
+const hasPhoto = cache(async (id:number)=>{
+ const db=await getDb();
+ const [photo]=await readWithRetry(()=>db.select({bookId:bookPhotos.bookId}).from(bookPhotos).where(eq(bookPhotos.bookId,id)).limit(1));
+ return Boolean(photo);
+});
 export async function generateMetadata({
   params,
 }: {
@@ -37,11 +43,10 @@ export async function generateMetadata({
   const { slug } = await params;
   await connection();
   const book = await getBook(slug);
-  if (!book) return { title: "Book not found" };
-  return {
-    title: `${book.title} by ${book.author}`,
-    description: book.description.slice(0, 160),
-  };
+  if (!book) return {title:"Book not found",robots:{index:false}};
+ const url=bookUrl(book.slug),title=book.title+' by '+book.author,description=describe(book);
+ const image=imageFor(book,await hasPhoto(book.id));
+ return {title,description,alternates:{canonical:url},openGraph:{title,description,url,siteName:'OldBookShop',type:'website',...(image?{images:[{url:image,alt:book.title}]}:{})}};
 }
 
 export default async function BookPage({
@@ -54,8 +59,7 @@ export default async function BookPage({
   const book = await getBook(slug);
   if (!book) notFound();
   const db = await getDb();
-  const [photo] = await readWithRetry(() => db.select({ bookId: bookPhotos.bookId })
-    .from(bookPhotos).where(eq(bookPhotos.bookId, book.id)).limit(1));
+  const photo = await hasPhoto(book.id);
   const [edition] = await readWithRetry(() => db.select({ publisher: bookEditions.publisher, translator: bookEditions.translator,
     language: bookEditions.language, edition: bookEditions.edition, reviewStatus: bookEditions.reviewStatus, candidates: bookEditions.candidates })
     .from(bookEditions).where(eq(bookEditions.bookId, book.id)).limit(1));
@@ -63,6 +67,7 @@ export default async function BookPage({
 
   return (
     <div className="storefront-container py-8 sm:py-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJson(product(book,photo))}} />
       <Link
         href="/"
         className="text-sm text-ink/60 underline-offset-4 transition-colors hover:text-accent hover:underline"

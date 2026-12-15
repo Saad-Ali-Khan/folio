@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CuratedLists } from "./curated-lists";
 import { connection } from "next/server";
 import { and, eq, gt, lt, count, ilike, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -10,6 +11,7 @@ type SearchParams = Promise<{
   q?: string | string[];
   page?: string | string[];
   shelf?: string | string[];
+  collection?: string | string[];
 }>;
 
 const PER_PAGE = 12;
@@ -33,6 +35,7 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
   // Readings must never be baked into the static shell, and the embedded
   // PGlite driver reads the clock while querying.
   await connection();
+  if (params.shelf === "curated") return <CuratedLists collection={params.collection} />;
 
   let rows: Book[] = [];
   let total = 0;
@@ -96,7 +99,7 @@ export async function Catalog({ searchParams }: { searchParams: SearchParams }) 
     <div>
       <div className="editorial-browse-bar">
         <nav className="editorial-filters" aria-label="Browse the shelf">
-          {[["all", "All books"], ["available", "Available now"], ["under-2000", "Under Rs 2,000"]].map(([value, label]) =>
+          {[["all", "All books"], ["available", "Available now"], ["under-2000", "Under Rs 2,000"], ["curated", "Curated lists"]].map(([value, label]) =>
             <Link key={value} href={shelfHref(value)} className="editorial-filter" aria-current={shelf === value ? "page" : undefined}>{label}</Link>)}
         </nav>
         <p className="editorial-result-count" role="status">

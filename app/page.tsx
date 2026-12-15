@@ -1,34 +1,29 @@
-import Link from "next/link";
+import {site,safeJson} from '@/lib/shop-seo';
 import { Suspense } from "react";
 import { Catalog } from "@/components/catalog";
 import { SearchForm } from "@/components/search-form";
-import { ArrowUpRight } from "@/components/storefront-icons";
-import { FREE_SHIPPING_AT, SHIPPING_FEE } from "@/lib/store-policy";
-import { formatPrice } from "@/lib/format";
 
 type SearchParams = Promise<{ q?: string | string[]; page?: string | string[]; shelf?: string | string[] }>;
 
+const shopTitle='Original New & Used Books in Pakistan';
+const shopDescription='Shop original new and used books at OldBookShop. Cash on delivery across Pakistan. Delivery costs Rs. 250 and is free on book orders of Rs. 5,000 or more.';
+export async function generateMetadata({searchParams}:{searchParams:SearchParams}){
+ const p=await searchParams;
+ if(p.q || p.shelf) return {robots:{index:false,follow:true}};
+ const page=Number(p.page);
+ const suffix=Number.isSafeInteger(page)&&page>1&&page<=10000?'?page='+page:'';
+ const url=site+'/'+suffix,title=shopTitle+(suffix?' · Page '+page:'');
+ return {title,description:shopDescription,alternates:{canonical:url},openGraph:{title,description:shopDescription,url,siteName:'OldBookShop'}};
+}
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const browsing = !!query || params.shelf === "available" || params.shelf === "under-2000" || Number(params.page) > 1;
   return <div className="editorial-home storefront-container">
-    {!browsing ? <section className="editorial-hero" aria-labelledby="storefront-heading">
-      <div><p className="storefront-eyebrow">Your next good obsession.</p>
-        <h1 id="storefront-heading">Read<br />something<br /><span>remarkable.</span></h1>
-      </div>
-      <div className="editorial-hero-side"><span className="editorial-initial" aria-hidden="true">F.</span>
-        <p>For the curious, the restless, and everyone who’s ever missed their stop for a book.</p>
-        <Link href="#catalog" className="storefront-primary">Explore books <ArrowUpRight /></Link>
-      </div>
-    </section> : <section className="editorial-browse-heading"><p className="storefront-eyebrow">Books worth keeping.</p><h1>The Folio shelf.</h1></section>}
-    <section id="catalog" className="editorial-catalog" aria-labelledby="catalog-heading">
-      <div className="editorial-shelf-heading"><div><p className="storefront-eyebrow">The Folio selection</p><h2 id="catalog-heading">Good books. Full stop.</h2></div><SearchForm defaultValue={query} shelf={params.shelf} /></div>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJson({'@context':'https://schema.org','@type':'OnlineStore',name:'OldBookShop',url:site,areaServed:'Pakistan',sameAs:['https://www.instagram.com/oldbookshop.pk/']})}} />
+    <section id="catalog" className="editorial-catalog" aria-label="Browse books">
+      <h1 className="sr-only">Browse books at OldBookShop</h1>
+      <div className="editorial-shelf-heading shop-catalog-toolbar"><SearchForm defaultValue={query} shelf={params.shelf} /></div>
       <Suspense fallback={<CatalogSkeleton />}><Catalog searchParams={searchParams} /></Suspense>
-    </section>
-    <section className="editorial-closing" aria-label="Shopping at Folio">
-      <h2>A small selection.<br />A world of possibilities.</h2>
-      <div><p>Delivery across Pakistan for {formatPrice(SHIPPING_FEE)}.</p><p>Free shipping from {formatPrice(FREE_SHIPPING_AT)}.</p><span>Cash on delivery · Confirm your order on WhatsApp</span></div>
     </section>
   </div>;
 }

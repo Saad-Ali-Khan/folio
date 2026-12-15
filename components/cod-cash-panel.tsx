@@ -6,7 +6,7 @@ export type CashOrder={id:number;fulfillmentStatus:string;status:string;totalCen
   remittedAt:string|Date|null;remittedCents:number|null;remittanceReference:string|null};
 export type CashDetails={amount:string;reference?:string};
 export function cashStatus(order:CashOrder) {
-  if(order.remittedAt)return "Payout received by Folio";
+  if(order.remittedAt)return "Payout received by OldBookShop";
   if(order.collectedAt)return "Customer paid · awaiting courier payout";
   if(order.status==="void")return "No cash due";
   return order.fulfillmentStatus==="delivered"?"Awaiting cash collection confirmation":"Cash due on delivery";
@@ -23,7 +23,7 @@ export function CodCashPanel({order,busy,onRecord}:{order:CashOrder;busy:boolean
     <p className="text-accent">{cashStatus(order)}</p>
     {order.collectedAt&&<p>Courier collected {formatPrice(order.totalCents)} from the customer · {date(order.collectedAt)}</p>}
     {order.remittedAt&&order.remittedCents!==null&&<div className="space-y-1">
-      <p>Folio received {formatPrice(order.remittedCents)} · {date(order.remittedAt)}</p>
+      <p>OldBookShop received {formatPrice(order.remittedCents)} · {date(order.remittedAt)}</p>
       <p>Courier statement: {order.remittanceReference}</p>
       <p>Difference from customer payment: {formatPrice(order.totalCents-order.remittedCents)}</p>
     </div>}
@@ -41,7 +41,7 @@ export function CodCashPanel({order,busy,onRecord}:{order:CashOrder;busy:boolean
       event.preventDefault();const data=new FormData(event.currentTarget);
       onRecord("remitted",{amount:String(data.get("amount")??""),reference:String(data.get("reference")??"")});
     }}>
-      <p className="text-ink/60">Record the net amount actually received by Folio and the courier statement reference. This records a payout; it does not transfer money.</p>
+      <p className="text-ink/60">Record the net amount actually received by OldBookShop and the courier statement reference. This records a payout; it does not transfer money.</p>
       <div className="flex flex-wrap items-end gap-3">
         <label>Net payout received · PKR<input name="amount" type="number" required min="0" max={(order.totalCents/100).toFixed(2)} step="0.01"
           disabled={busy} className={`${field} w-44`}/></label>

@@ -94,7 +94,7 @@ export async function submitCodCheckout(request: Request, whatsappTest = false) 
       }, { headers });
     }
     const pending = await createCodRequest(db, phone, { name, address: { line1, line2, city, country: "PK" } }, items, total);
-    const message = encodeURIComponent(`I'd like to confirm Folio order request ${pending.id}.`);
+    const message = encodeURIComponent(`I'd like to confirm OldBookShop order request ${pending.id}.`);
     return Response.json({
       reference: pending.id,
       totalCents: pending.totalCents,

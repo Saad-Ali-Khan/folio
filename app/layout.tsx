@@ -1,9 +1,11 @@
+import { ShopAnalytics } from "@/components/shop-analytics";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/cart-provider";
 import { Header } from "@/components/header";
+import { ShopSocials, WhatsAppButton } from "@/components/shop-socials";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,8 +19,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Folio — Independent Bookstore",
-    template: "%s — Folio",
+    default: "OldBookShop — Independent Bookstore",
+    template: "%s — OldBookShop",
   },
   description:
     "A small, carefully chosen shelf of books worth keeping. Classics, modern fiction, and a little nonfiction.",
@@ -36,11 +38,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main id="main-content" className="flex-1">{children}</main>
           <footer className="storefront-footer">
             <div className="storefront-container storefront-footer-inner">
-              <div><p className="storefront-footer-brand">FOLIO.</p><p>Books worth keeping.</p></div>
-              <p>Independent bookshop · Delivery across Pakistan</p>
-              <Link href="/admin" className="storefront-admin-link">Manage inventory ↗</Link>
+
+              <p>Delivery across Pakistan · Rs 250 delivery · Free from Rs 5,000</p>
+              <nav className="obs-policy-links" aria-label="Customer care">
+                <Link href="/policies#delivery">Shipping</Link>
+                <Link href="/policies#returns">Returns &amp; refunds</Link>
+                <Link href="/policies#privacy">Privacy</Link>
+                <Link href="/policies#terms">Terms of sale</Link>
+              </nav>
+              <ShopAnalytics />
+              <ShopSocials />
+              <a href="/admin" className="storefront-admin-link">Manage inventory ↗</a>
             </div>
           </footer>
+          <WhatsAppButton />
         </CartProvider>
       </body>
     </html>

@@ -1,7 +1,15 @@
 {
   "worker": "folio",
-  "origin": "https://folio.saadalik11.workers.dev",
+  "origin": "https://oldbookshop.pk",
   "releases": [
+    {
+      "versionId": "29d8260f-a89f-432c-a1e3-80c23d9cd747",
+      "deployedDate": "2026-12-14",
+      "sourceSnapshot": "release-oldbookshop-20261213-iNSHSv",
+      "sourceCommit": "1d0739aa996fac37430daee55202023efffad58c",
+      "verification": "Operator deployment output confirms storefront 200, availability/database read 200, protected admin 401, approved black-and-gold copy/social links/curated lists, private analytics and excluded preview routes. Source-only warm and classic backups verified before release.",
+      "notes": "Storefront-only overlay on committed backend. Existing Worker origin, bindings, secrets and WhatsApp flags preserved. No migration, customer message, order or stock write. Previous deployment IDs recorded in /home/saad/folio-cloud-build/release-oldbookshop-20261213-iNSHSv/deployments-before.json."
+    },
     {
       "versionId": "ff63a5b6-3dd6-4128-bc52-930bf581c50d",
       "deployedDate": "2026-11-25",
@@ -45,5 +53,18 @@
       "verification": "Operator deployment output and independent HTTP 200 checks for home, Odyssey, uploaded photo, admin and cart",
       "notes": "Historical verified release, superseded by the November 23 cataloging deployment. Recheck deployments and schema compatibility before rollback."
     }
-  ]
+  ],
+  "fallbackOrigin": "https://folio.saadalik11.workers.dev",
+  "sourceReconciliation": {
+    "date": "2026-12-15",
+    "sourceSnapshot": "release-oldbookshop-20261213-FyT8tx",
+    "features": [
+      "branding",
+      "customer policies",
+      "SEO",
+      "consent-based GA4 tracking"
+    ],
+    "newDeployment": false,
+    "ga4ReportingDashboard": "pending Viewer access and deployment"
+  }
 }

@@ -26,7 +26,7 @@ export async function queueCodAcknowledgment(db: Database, reference: string, or
   const id = randomUUID();
   const body = added
     ? `Your books have been added to order #${order.id}. Updated combined total: ${money(order.totalCents)} (books ${money(order.subtotalCents)} + delivery ${money(order.shippingCents)}). Pay on delivery.`
-    : `Your Folio order #${order.id} is confirmed. Total: ${money(order.totalCents)} (books ${money(order.subtotalCents)} + delivery ${money(order.shippingCents)}). Pay on delivery.`;
+    : `Your OldBookShop order #${order.id} is confirmed. Total: ${money(order.totalCents)} (books ${money(order.subtotalCents)} + delivery ${money(order.shippingCents)}). Pay on delivery.`;
   await db.insert(whatsAppMessages).values({ id, phoneNumberId: config.phoneId, phone: order.phone,
     direction: "out", kind: "cod_ack", body, state: "queued", replyTo: [incoming.id], occurredAt: new Date() });
   await db.update(codWhatsApp).set({ acknowledgmentId: id }).where(eq(codWhatsApp.requestId, reference));

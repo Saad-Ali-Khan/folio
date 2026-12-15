@@ -13,7 +13,7 @@ type ReturnDetails = { itemId: number; qty: number; returnedQty: number };
 
 const labels: Record<string, string> = {
   unfulfilled: "Awaiting packing", packed: "Packed", shipped: "Shipped",
-  returning: "Returning to Folio", returned: "Return received", delivered: "Delivered", cancelled: "Cancelled",
+  returning: "Returning to OldBookShop", returned: "Return received", delivered: "Delivered", cancelled: "Cancelled",
 };
 const actionButton = "rounded-full bg-ink px-4 py-2 text-cream disabled:opacity-50";
 const endpoint = "/api/admin/cod/orders";

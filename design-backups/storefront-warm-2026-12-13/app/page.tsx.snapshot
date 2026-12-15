@@ -1,0 +1,23 @@
+import { Suspense } from "react";
+import { Catalog } from "@/components/catalog";
+import { SearchForm } from "@/components/search-form";
+
+type SearchParams = Promise<{ q?: string | string[]; page?: string | string[]; shelf?: string | string[] }>;
+
+export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+  return <div className="editorial-home storefront-container">
+    <section id="catalog" className="editorial-catalog" aria-label="Browse books">
+      <h1 className="sr-only">Browse books at OldBookShop</h1>
+      <div className="editorial-shelf-heading shop-catalog-toolbar"><SearchForm defaultValue={query} shelf={params.shelf} /></div>
+      <Suspense fallback={<CatalogSkeleton />}><Catalog searchParams={searchParams} /></Suspense>
+    </section>
+  </div>;
+}
+
+function CatalogSkeleton() {
+  return <div role="status" aria-label="Loading books"><span className="sr-only">Loading the shelf…</span><div className="editorial-book-grid" aria-hidden="true">
+    {Array.from({ length: 8 }).map((_, index) => <div key={index}><div className="aspect-[3/4] animate-pulse bg-parchment" /><div className="mt-4 h-5 w-3/4 animate-pulse bg-ink/10" /><div className="mt-2 h-3 w-1/2 animate-pulse bg-ink/10" /></div>)}
+  </div></div>;
+}

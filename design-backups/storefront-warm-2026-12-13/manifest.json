@@ -1,0 +1,14 @@
+{
+  "name": "Clean warm cream-and-green theme",
+  "createdAt": "2026-12-13T10:34:12.553Z",
+  "files": {
+    "app/globals.css": "687502539f0ae43cba53a6e7518f86f01ce9372baebb55ec2ce9d049cf6c9c7e",
+    "app/layout.tsx": "637cc9d246969e425f75b1aba56c01e54039ea3a18bd9bd20bd1bbdb9569662c",
+    "app/page.tsx": "33208ca8aed6e8d0ee147b6c78c78b814139de2f882f74f3f920ff65b78b638e",
+    "components/header.tsx": "b8eaa19687e58627bc7ae7e861d381ba663017effe75ca3176ac6fddfdf8c0c0",
+    "components/catalog.tsx": "edb03c035f9f5cd485ef9942461ad6d123d65b360548b04729ede3e096a21ab6",
+    "components/curated-lists.tsx": "eb159e128b7e6fe9cd89a22ff14463457f05dab9ed23f99910ae87d456f74fa3",
+    "components/shop-socials.tsx": "458eca54b30bf588186352db47aeb4bbf4c1565f288190e2e67c20bdf6090958"
+  },
+  "notes": "Same simplified OldBookShop layout and curated lists as the approved black-and-gold design. Source-only restore; no database or service configuration changes."
+}

@@ -49,7 +49,7 @@ export function EditionFields({ bookId, isbn, value, onChange, onExpired, disabl
       const response = await fetch("/api/admin/books/edition/candidates", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bookId, expectedRevision: value.expectedRevision }) });
       if (response.status === 401) { onExpired(); return; }
-      if (response.status === 404 || response.status === 405) throw new Error("Cover search runs on the local Folio admin while your PC is on. Saved candidates can be reviewed here.");
+      if (response.status === 404 || response.status === 405) throw new Error("Cover search runs on the local OldBookShop admin while your PC is on. Saved candidates can be reviewed here.");
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       setDetails(data.edition);

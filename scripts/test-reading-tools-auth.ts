@@ -40,6 +40,14 @@ async function main() {
   const sessionSource = readFileSync(new URL('../app/api/admin/session/route.ts', import.meta.url), 'utf8');
   const cookiePath = sessionSource.match(/maxAge:SESSION_SECONDS,path:'([^']+)'/)?.[1];
   assert.equal(cookiePath, '/api/admin', 'Keep the existing narrow cookie scope');
+  const hub = readFileSync(new URL('../deploy/reading-tools/index.html', import.meta.url), 'utf8');
+  const result = await serveReadingTools(new Request('https://oldbookshop.pk/api/admin/reading-tools', { headers: { cookie: ADMIN_COOKIE+'='+issueSession() } }), [], async () => new Response(hub, { headers: {'Content-Type':'text/html'} }));
+  const page = await result.text();
+  assert.equal(result.status,200);
+  assert(page.includes('href="/">OldBookShop</a>'));
+  assert(page.includes('href="/api/admin/reading-tools/goodreads"'));
+  assert.equal(page.match(/noopener noreferrer/g)?.length,16);
+  assert(page.includes('shop-comparisons'));
   const savedFetch = globalThis.fetch;
   globalThis.fetch = fake;
   try {

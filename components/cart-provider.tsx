@@ -1,4 +1,5 @@
 "use client";
+import { measure } from "./shop-analytics";
 
 import {
   createContext,
@@ -138,7 +139,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           const status = await checkRequest(request, controller.signal);
           if (controller.signal.aborted || (status !== "approved" && status !== "closed")) return;
           const applied = await mutateCart(state => resolveCartRequest(state, request.reference, status === "approved"));
-          if (applied && status === "approved" && !controller.signal.aborted) setApprovedReference(request.reference);
+          if (applied && status === "approved" && !controller.signal.aborted) { setApprovedReference(request.reference); measure("cod_confirmed"); }
         }));
       } finally {
         checking = false;
@@ -158,12 +159,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const add = useCallback((book: Omit<CartItem, "qty">, qty = 1) => {
+    let added=0;
     void mutateCart(state => {
       const existing = state.items.find(item => item.id === book.id);
       const items = existing
         ? state.items.map(item => item === existing ? resizeCartLine(item, item.qty + qty) : item)
         : [...state.items, resizeCartLine({ ...book, qty: 0, copyIds: [] }, qty)];
+      added=(items.find(item=>item.id===book.id)?.qty ?? 0)-(existing?.qty ?? 0);
       return { ...state, items };
+    }).then(saved=>{
+      if(saved && added>0) measure("add_to_cart",{currency:"PKR",value:book.priceCents*added/100,items:[{item_id:String(book.id),item_name:book.title,price:book.priceCents/100,quantity:added}]});
     });
   }, []);
 

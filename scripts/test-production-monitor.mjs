@@ -9,6 +9,12 @@ function healthy(url) {
 }
 const options = { retryDelayMs: 0 };
 
+test("simplified OldBookShop storefront passes without the removed promotional footer", async () => {
+  const report = await monitorProduction({ ...options, fetchImpl: async url => url.pathname === "/"
+    ? new Response('<main id="catalog"><h1>Browse books at OldBookShop</h1></main>', { headers: { "content-type": "text/html" } }) : healthy(url) });
+  assert.equal(report.passed, true);
+});
+
 test("healthy empty catalog passes; all probes are read-only and availability forces an actual query", async () => {
   const report = await monitorProduction({ ...options, fetchImpl: async (url, init) => {
     assert.equal(init.method, "GET");

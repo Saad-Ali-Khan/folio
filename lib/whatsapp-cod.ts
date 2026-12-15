@@ -8,7 +8,7 @@ import { consumeRequestLimit } from "./request-limits";
 import { queueCodAcknowledgment, deliverCodAcknowledgment } from "./whatsapp-ack";
 
 export const COD_CONSENT_VERSION = "cod-confirmation-2026-12-02";
-export const COD_CONSENT_TEXT = "I agree to receive WhatsApp messages from Folio to confirm and manage this order request.";
+export const COD_CONSENT_TEXT = "I agree to receive WhatsApp messages from OldBookShop to confirm and manage this order request.";
 
 export function whatsAppCodConfig() {
   if (process.env.WHATSAPP_COD_ENABLED !== "true") return null;

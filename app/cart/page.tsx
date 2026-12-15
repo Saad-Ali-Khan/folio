@@ -5,7 +5,7 @@ import { CartView } from "@/components/cart-view";
 import { codWhatsAppNumber } from "@/lib/cod-order";
 
 export const metadata: Metadata = {
-  title: "Cart",
+  title: "Cart", robots: {index:false, follow:false},
 };
 
 async function CheckoutCart() {

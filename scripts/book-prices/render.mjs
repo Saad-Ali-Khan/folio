@@ -1,0 +1,17 @@
+import {readFileSync,writeFileSync,copyFileSync,existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+const project=fileURLToPath(new URL('../../',import.meta.url));
+const output=join(project,'.folio-local/book-prices');
+const results=JSON.parse(readFileSync(join(output,'crawl-results.json'),'utf8'));
+const snapshot=join(project,'deploy/reading-tools/goodreads.html');
+if(!existsSync(join(output,'goodreads-before-comparison.html')))copyFileSync(snapshot,join(output,'goodreads-before-comparison.html'));
+const books=results.summary.map(b=>({...b,id:results.shortlist.find(s=>s.title===b.title&&s.author===b.author)?.id??b.goodreads_url.split('/').at(-1),count:b.goodreads_ratings_historical}));
+const offers=results.candidates.map(c=>({id:c.id,book:c.goodreads_title,bookAuthor:c.goodreads_author,site:c.site,title:c.title,author:c.author,price:c.price,url:c.url,availability:c.availability,authorMatch:c.authorMatch,kind:c.kind}));
+const payload=JSON.stringify({generated:results.checked_at,books,offers}).replaceAll('<','\\u003c');
+const panel=readFileSync(new URL('./comparison-panel.html',import.meta.url),'utf8').replace('__PRICE_DATA__',payload);
+const original=readFileSync(snapshot,'utf8').replace(/<!-- BOOK-PRICES:START -->[\s\S]*?<!-- BOOK-PRICES:END -->\s*/g,'');
+const html=original.replace(/<\/html>\s*$/i,'')+'\n'+panel+'\n</html>\n';
+if(Buffer.byteLength(html)>950*1024)throw Error('Analytics snapshot exceeds safe gateway size; reduce shortlist or offers.');
+writeFileSync(snapshot,html);writeFileSync(join(output,'comparison.html'),html);
+console.log(JSON.stringify({snapshot,books:books.length,offers:offers.length,bytes:Buffer.byteLength(html),privateGatewayUnchanged:true}));

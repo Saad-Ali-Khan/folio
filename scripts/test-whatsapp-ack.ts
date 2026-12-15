@@ -71,7 +71,7 @@ async function main() {
     const first = await make(); assert.equal(await ack(first), undefined);
     await receive(await event(first, 0, "923111111111")); assert.equal(textAttempts, 0);
     await receive(await event(first));
-    assert.equal(textAttempts, 1); assert.match(texts[0].body, /order #\d+ is confirmed/);
+    assert.equal(textAttempts, 1); assert.match(texts[0].body, /^Your OldBookShop order #\d+ is confirmed/);
     assert.match(texts[0].body, /Total: Rs 3,250 \(books Rs 3,000 \+ delivery Rs 250\)/);
     assert.equal((await ack(first))?.state, "accepted");
     await Promise.all([receive(await event(first)), receive(await event(first))]); assert.equal(textAttempts, 1);

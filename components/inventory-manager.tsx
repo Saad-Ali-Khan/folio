@@ -44,7 +44,7 @@ export function InventoryManager(){
  if(auth===null)return <div className="mx-auto max-w-6xl px-6 py-20 text-ink/60" role="status">Opening inventory…</div>;
  if (!auth) return (
   <div className="mx-auto max-w-md px-5 py-16 sm:py-24">
-   <p className="text-xs uppercase tracking-[0.2em] text-accent">Folio / Studio</p>
+   <p className="text-xs uppercase tracking-[0.2em] text-accent">OldBookShop / Studio</p>
    <h1 className="mt-4 font-display text-4xl">A little shelf keeping.</h1>
    <p className="mt-4 text-sm leading-relaxed text-ink/60">Manage your drafts, set prices, and prepare books for the shop.</p>
    <form onSubmit={unlock} className="mt-8 rounded-2xl border border-ink/10 bg-white/60 p-6">
@@ -64,7 +64,7 @@ export function InventoryManager(){
  );
 
  return <div className="mx-auto w-full max-w-6xl px-4 py-9 sm:px-6 sm:py-12">
-  <div className="flex flex-wrap items-start justify-between gap-5"><div><p className="text-xs uppercase tracking-[0.2em] text-accent">Folio / Studio</p><h1 className="mt-3 font-display text-4xl sm:text-5xl">Your inventory.</h1><p className="mt-3 text-sm text-ink/60">A place to prepare every book for its next reader.</p></div><button onClick={lock} disabled={busy} className="rounded-full border border-ink/15 px-4 py-2 text-sm hover:border-accent">Lock inventory</button></div>
+  <div className="flex flex-wrap items-start justify-between gap-5"><div><p className="text-xs uppercase tracking-[0.2em] text-accent">OldBookShop / Studio</p><h1 className="mt-3 font-display text-4xl sm:text-5xl">Your inventory.</h1><p className="mt-3 text-sm text-ink/60">A place to prepare every book for its next reader.</p></div><button onClick={lock} disabled={busy} className="rounded-full border border-ink/15 px-4 py-2 text-sm hover:border-accent">Lock inventory</button></div>
   <div className="mt-8 grid grid-cols-3 gap-3 sm:gap-5">{[{label:'All books',value:books.length},{label:'In drafts',value:drafts},{label:'Published',value:books.length-drafts}].map(stat=><div key={stat.label} className="rounded-xl border border-ink/10 bg-white/50 px-4 py-4 sm:px-6"><p className="text-xs text-ink/60">{stat.label}</p><p className="mt-2 font-display text-3xl">{stat.value}</p></div>)}</div>
   <div className="mt-7 flex items-start gap-3 rounded-xl bg-parchment/70 p-4 text-sm leading-relaxed text-ink/70"><span aria-hidden="true" className="font-display text-xl text-accent">i</span><p>Drafts are only visible here. Review the author and set a price in PKR before publishing. Stock shows copies available to sell, excluding checkout holds.</p></div>
   {error&&<p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}{notice&&<p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-accent">{notice}</p>}

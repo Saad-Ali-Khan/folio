@@ -18,6 +18,8 @@ Until this release runs successfully, the previous public deployment is unchange
 
 ## Versioned snapshots
 
+December 14: Goodreads also contains the private searchable 250-book shop-price comparison. See [comparison refresh and publication instructions](../../docs/book-price-comparison.md). The existing Worker, gateway allowlist, secrets and authentication remain unchanged; refreshes upload only the reviewed goodreads.html object.
+
 - goodreads.html: 999 unique books across 28 overlapping Top 100 lists, category/title/author filtering and CSV download. Historical Goodbooks-10k data, with original attribution and CC BY-SA 4.0 notice retained.
 - instagram.html: 372 external seller listings with search, seller/status filters and sorting. Prices/availability can be stale; these are internal reference records, not Folio shop inventory.
 - index.html: tools navigation hub.
