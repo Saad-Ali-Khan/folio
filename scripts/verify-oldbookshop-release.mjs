@@ -23,7 +23,7 @@ const curated = await page('/?shelf=curated');
 for (const name of ['Modern classics', 'A short escape', 'Into the dark']) assert(curated.includes(name));
 const collection = await page('/?shelf=curated&collection=modern-classics');
 assert(collection.includes('All curated lists'));
-for (const path of ['/api/admin/books', '/api/admin/reading-tools/goodreads']) {
+for (const path of ['/api/admin/books', '/api/admin/reading-tools/goodreads', '/api/admin/analytics']) {
   const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
   assert.equal(response.status, 401, 'Private endpoint: ' + path);
 }
