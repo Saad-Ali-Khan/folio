@@ -36,7 +36,9 @@ if(mode!=='--check'){
  if(mode==='--install-wsl'){
   assert.match(process.cwd(),/^[A-Za-z]:\\/,'Run from the Windows repository directory');
   const cwd='/mnt/'+process.cwd()[0].toLowerCase()+process.cwd().slice(2).replaceAll('\\','/');
-  const command='set -e; source "$HOME/.nvm/nvm.sh" </dev/null; nvm use 24 </dev/null >/dev/null; cd "$1"; node node_modules/wrangler/bin/wrangler.js secret put OBS_GA4_REPORTS --name folio --config deploy/cloudflare/wrangler.jsonc';
+  // Do not load the Windows checkout's platform-specific node_modules in WSL.
+  // Installation must not consume stdin: it carries the credential for Wrangler.
+  const command='set -e; source "$HOME/.nvm/nvm.sh" </dev/null; nvm use 24 </dev/null >/dev/null; mkdir -p "$HOME/folio-cloud-build"; reports_cli=$(mktemp -d "$HOME/folio-cloud-build/reports-cli-XXXXXX"); npm install --prefix "$reports_cli" --no-audit --no-fund wrangler@4.162.0 </dev/null; cd "$reports_cli"; node node_modules/wrangler/bin/wrangler.js secret put OBS_GA4_REPORTS --name folio --config "$1/deploy/cloudflare/wrangler.jsonc"';
   execFileSync('wsl.exe',['--exec','bash','-c',command,'reports-install',cwd],{input,stdio:['pipe','inherit','inherit'],windowsHide:true});
  }else execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','secret','put','OBS_GA4_REPORTS','--name','folio','--config','deploy/cloudflare/wrangler.jsonc'],{input,stdio:['pipe','inherit','inherit'],windowsHide:true});
  console.log('PASS reporting secret installed for Worker folio');
