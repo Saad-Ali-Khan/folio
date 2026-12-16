@@ -64,6 +64,11 @@ async function main(){
   globalThis.fetch=mock(false,true);const partial=await traffic('2026-12-16','2026-12-16');assert(!('error' in partial));assert.equal(partial.live,4);assert.equal(partial.reports,null);assert.equal(partial.totals,null);
   const invalid=await GET(request('999'));assert((await invalid.text()).includes('7 days'));
   assert.equal(JSON.stringify((await engine.query('select * from orders order by id')).rows),before);
+  process.env.OBS_GA4_REPORTS='sensitive-invalid-credential';
+  const malformed=await traffic('2026-12-16','2026-12-16');assert('error' in malformed);assert.equal(malformed.error,'Google reporting unavailable: credential format.');assert(!JSON.stringify(malformed).includes('sensitive-invalid'));
+  process.env.OBS_GA4_REPORTS=JSON.stringify({client_email:'ga4-reports@oldbookshop-reports.iam.gserviceaccount.com',private_key:privateKey.export({format:'pem',type:'pkcs8'})});
+  globalThis.fetch=async()=>new Response('sensitive-provider-error',{status:400});
+  const oauthDenied=await traffic('2026-12-16','2026-12-16');assert('error' in oauthDenied);assert.equal(oauthDenied.error,'Google reporting unavailable: Google authentication HTTP 400.');assert(!JSON.stringify(oauthDenied).includes('sensitive-provider-error'));
   console.log('PASS private reports: anonymous/forged/expired auth, missing configuration, Pakistan date boundary, refunded PKR totals, excluded voided/foreign-currency orders, read-only requests, scoped OAuth, escaped labels, funnel conversion, permission denial and partial failures. Isolated fixtures only.');
  }finally{globalThis.fetch=savedFetch;Date.now=savedNow;delete process.env.OBS_GA4_REPORTS;await engine.close();}
 }

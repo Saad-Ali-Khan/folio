@@ -3,15 +3,19 @@ const property="properties/570010603";
 const endpoint="https://oauth2.googleapis.com/token";
 const encode=(v:object)=>Buffer.from(JSON.stringify(v)).toString("base64url");
 async function authorize(raw:string,fetcher:typeof fetch){
- const {client_email,private_key}=JSON.parse(raw);
- if(client_email!=="ga4-reports@oldbookshop-reports.iam.gserviceaccount.com") throw Error();
+ let credential:{client_email?:string;private_key?:string};
+ try{credential=JSON.parse(raw);}catch{throw Error("credential format");}
+ const {client_email,private_key}=credential;
+ if(client_email!=="ga4-reports@oldbookshop-reports.iam.gserviceaccount.com"||typeof private_key!=="string") throw Error("credential identity");
  const iat=Math.floor(Date.now()/1000);
  const data=encode({alg:"RS256",typ:"JWT"})+"."+encode({iss:client_email,scope:"https://www.googleapis.com/auth/analytics.readonly",aud:endpoint,iat,exp:iat+1800});
- const assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),private_key).toString("base64url");
- const r=await fetcher(endpoint,{method:"POST",body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000)});
- if(!r.ok) throw Error();
+ let assertion:string;
+ try{assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),private_key).toString("base64url");}catch{throw Error("credential signing");}
+ let r:Response;
+ try{r=await fetcher(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});}catch{throw Error("Google authentication connection");}
+ if(!r.ok) throw Error("Google authentication HTTP "+r.status);
  const {access_token}=await r.json();
- if(!access_token)throw Error();
+ if(!access_token)throw Error("Google authentication response");
  return access_token as string;
 }
 type Report={rows?:{dimensionValues?:{value:string}[],metricValues:{value:string}[]}[],metricHeaders?:{name:string}[]};
@@ -21,11 +25,18 @@ function flatten(report:Report){
 export async function traffic(startDate:string,endDate:string,fetcher:typeof fetch=fetch){
  const raw=process.env.OBS_GA4_REPORTS;
  if(!raw)return {error:"Google reporting is not connected yet."} as const;
- const token=await authorize(raw,fetcher);
+ let token:string;
+ try{token=await authorize(raw,fetcher);}catch(error){
+  // Only fixed, locally-generated stage labels are returned; never provider bodies or keys.
+  const stage=error instanceof Error?error.message:"";
+  const safe=/^(credential (format|identity|signing)|Google authentication (connection|response|HTTP [1-5][0-9]{2}))$/.test(stage)?stage:"Google authentication response";
+  return {error:"Google reporting unavailable: "+safe+"."} as const;
+ }
+ const failures:string[]=[];
  async function call(method:string,body:object){
   const version=method==="runFunnelReport"?"v1alpha":"v1beta";
   const res=await fetcher("https://analyticsdata.googleapis.com/"+version+"/"+property+":"+method,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9000),body:JSON.stringify(body)});
-  if(!res.ok) throw Error();
+  if(!res.ok){failures.push(method+" HTTP "+res.status);throw Error();}
   return await res.json() as Report & {reports?:Report[],funnelTable?:Report};
  }
  const dateRanges=[{startDate,endDate}];
@@ -43,7 +54,7 @@ export async function traffic(startDate:string,endDate:string,fetcher:typeof fet
   call("runFunnelReport",{dateRanges,funnel:{isOpenFunnel:false,steps:["begin_checkout","cod_requested","cod_confirmed"].map(eventName=>({name:eventName,filterExpression:{funnelEventFilter:{eventName}}}))}}).catch(()=>null),
   call("runReport",{dateRanges,metrics:names(["activeUsers","sessions","screenPageViews"])}).catch(()=>null)
  ]);
- if(!live&&!history&&!path&&!totals)return {error:"Google reporting unavailable. Check the reporting credential and Viewer access."} as const;
+ if(!live&&!history&&!path&&!totals)return {error:"Google reporting unavailable: "+(failures.length?failures.join("; "):"Google report connection")+"."} as const;
  const funnel=path?.funnelTable;
  const steps=funnel?flatten(funnel):[];
  const step=(name:string)=>steps.find(r=>r.label.endsWith(name))?.values[0];
