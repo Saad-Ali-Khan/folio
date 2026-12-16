@@ -848,3 +848,23 @@ On November 21, production title editing was verified by the operator in Chrome,
 Later on November 21, authenticated production API checks passed for publishing and stock adjustments using disposable listing #121. Missing price and missing adjustment reason were rejected; a positive-price, zero-stock listing rendered as sold out; returning it to draft produced 404; draft stock changes persisted with audit reasons and were restored to zero. The operator entered the admin code privately through a local PowerShell runner. Cleanup deleted the fixture, and independent queries verified all 23 original listings against their pre-test checksum and retained the synthetic adjustment audit records. No customer order was touched. These API checks complement the Chrome title-edit check.
 
 Fulfillment and returns were then verified through the production APIs using three seeded synthetic orders (#4–6) and hidden listings (#122–124). The checks covered cancellation and one-time stock restoration, packing, required tracking, shipment, delivery, stale snapshots and invalid transitions, refusal, receipt without automatic restocking, item ownership, quantity caps, partial returns, and safe replay of inspected-copy restocks. All 13 checks passed. Cleanup removed the synthetic orders, lines, return claims, and listings; an independent database comparison confirmed the original books, orders, order lines, and returns matched their pre-test checksums. Synthetic stock audit records remain. No customer messages, courier bookings, cash settlement, or remittance occurred. Fixtures were seeded directly, so these checks validate fulfillment endpoints rather than creation of a new checkout or WhatsApp approval.
+# Private shop reports (16 December 2026)
+
+The prepared `/api/admin/analytics` dashboard uses the existing admin session,
+private no-store responses and a script-free HTML document. Google credentials
+remain server-side in `OBS_GA4_REPORTS`; reporting is restricted to GA4 property
+570010603 and the analytics.readonly OAuth scope. It displays traffic, book
+interest, sources, locations and the checkout funnel alongside database-derived
+PKR revenue and outstanding COD. Pakistan calendar dates define order ranges;
+refunds reduce revenue, and voided orders and other currencies are excluded.
+Unavailable Google data is shown as unavailable rather than zero. No order,
+message or stock mutation is performed by this dashboard.
+
+Source and isolated regression tests are prepared, but this dashboard has not
+been deployed. Google accepts the existing enabled service account credential
+for OAuth (200), while the property report returns 403 insufficient permissions.
+GA4's property access form rejects the exact account email as not matching a
+Google Account. Viewer access is therefore still ungranted; changing Cloud IAM
+roles or replacing keys is not a demonstrated remedy. Resolve the GA4 grant and
+verify a successful property report before installing the Worker credential and
+deploying the dashboard. Existing local vendor work remains outside this release.

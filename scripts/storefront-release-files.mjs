@@ -7,6 +7,7 @@ export const storefrontReleaseFiles = [
   'components/cod-checkout.tsx', 'components/cod-cash-panel.tsx', 'components/cod-orders.tsx',
   'components/edition-fields.tsx', 'components/inventory-manager.tsx',
   'lib/shop-seo.ts', 'lib/reading-tools.ts', 'lib/cod-checkout.ts', 'lib/whatsapp-ack.ts', 'lib/whatsapp-cod.ts',
+  'lib/shop-reports.ts', 'app/api/admin/analytics/route.ts', 'scripts/test-shop-reports.ts',
   'deploy/cloudflare/wrangler.jsonc', 'deploy/reading-tools/index.html',
   'deploy/reading-tools/goodreads.html', 'deploy/reading-tools/instagram.html',
   'scripts/monitor-production.mjs', 'scripts/test-production-monitor.mjs',
