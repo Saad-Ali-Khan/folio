@@ -45,7 +45,7 @@ async function main(){
   const row=(label:string,values:number[])=>({dimensionValues:[{value:label}],metricValues:values.map(value=>({value:String(value)}))});
   const report=(label:string,values:number[])=>({rows:[row(label,values)]});
   const mock=(denied=false,partial=false)=>(async(url,options)=>{
-   calls++;assert.equal(options?.redirect,'error');assert.equal(options?.cache,'no-store');
+   calls++;assert.equal(options?.redirect,'manual');assert.equal(options?.cache,'no-store');
    if(url==='https://oauth2.googleapis.com/token'){
     assert.equal(typeof options?.body,'string');assert.equal(new Headers(options?.headers).get('content-type'),'application/x-www-form-urlencoded');
     const assertion=new URLSearchParams(String(options?.body)).get('assertion')!;const claim=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url').toString());assert.equal(claim.scope,'https://www.googleapis.com/auth/analytics.readonly');assert.equal(claim.aud,'https://oauth2.googleapis.com/token');
@@ -72,6 +72,8 @@ async function main(){
   process.env.OBS_GA4_REPORTS=JSON.stringify({client_email:'ga4-reports@oldbookshop-reports.iam.gserviceaccount.com',private_key:privateKey.export({format:'pem',type:'pkcs8'})});
   globalThis.fetch=async()=>new Response('sensitive-provider-error',{status:400});
   const oauthDenied=await traffic('2026-12-16','2026-12-16');assert('error' in oauthDenied);assert.equal(oauthDenied.error,'Google reporting unavailable: Google authentication HTTP 400.');assert(!JSON.stringify(oauthDenied).includes('sensitive-provider-error'));
+  let redirects=0;globalThis.fetch=async(_url,options)=>{redirects++;assert.equal(options?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example'}});};
+  const redirected=await traffic('2026-12-16','2026-12-16');assert('error' in redirected);assert.equal(redirected.error,'Google reporting unavailable: Google authentication HTTP 302.');assert.equal(redirects,1);
   globalThis.fetch=async()=>{throw new TypeError('Illegal invocation: incorrect this reference; sensitive-fixture');};
   const bindingFailure=await traffic('2026-12-16','2026-12-16');assert('error' in bindingFailure);assert.equal(bindingFailure.error,'Google reporting unavailable: Google authentication connection binding.');assert(!JSON.stringify(bindingFailure).includes('sensitive-fixture'));
   console.log('PASS private reports: anonymous/forged/expired auth, missing configuration, Pakistan date boundary, refunded PKR totals, excluded voided/foreign-currency orders, read-only requests, scoped OAuth, escaped labels, funnel conversion, permission denial and partial failures. Isolated fixtures only.');

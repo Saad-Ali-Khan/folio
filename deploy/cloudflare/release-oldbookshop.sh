@@ -39,6 +39,7 @@ node --test scripts/test-production-monitor.mjs scripts/test-shop-analytics.mjs
 npx tsx scripts/test-shop-seo.ts
 npx tsx scripts/test-reading-tools-auth.ts
 npx tsx scripts/test-shop-reports.ts
+node scripts/test-shop-reports-runtime.mjs
 npx tsx scripts/test-curated-lists.tsx
 npm run deploy:cloudflare 2>&1 | tee "$release_dir/deploy.log"
 npm run monitor:production

@@ -2,6 +2,8 @@ import { sign } from "node:crypto";
 const property="properties/570010603";
 const endpoint="https://oauth2.googleapis.com/token";
 const encode=(v:object)=>Buffer.from(JSON.stringify(v)).toString("base64url");
+// Workers supports manual/follow only. Manual plus r.ok checks rejects redirects
+// without forwarding the service-account assertion or bearer token elsewhere.
 async function authorize(raw:string,fetcher:typeof fetch){
  let credential:{client_email?:string;private_key?:string};
  try{credential=JSON.parse(raw);}catch{throw Error("credential format");}
@@ -12,7 +14,7 @@ async function authorize(raw:string,fetcher:typeof fetch){
  let assertion:string;
  try{assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),private_key).toString("base64url");}catch{throw Error("credential signing");}
  let r:Response;
- try{r=await fetcher(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}).toString(),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});}catch(error){
+ try{r=await fetcher(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}).toString(),cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(15000)});}catch(error){
   const message=error instanceof Error?error.message:"";
   const reason=/illegal invocation|incorrect.*this/i.test(message)?"binding":/cache/i.test(message)?"cache":/abort|timeout/i.test(message)?"timeout":/body|URLSearchParams/i.test(message)?"body":error instanceof TypeError?"type":"network";
   throw Error("Google authentication connection "+reason);
@@ -40,7 +42,7 @@ export async function traffic(startDate:string,endDate:string,fetcher:typeof fet
  const failures:string[]=[];
  async function call(method:string,body:object){
   const version=method==="runFunnelReport"?"v1alpha":"v1beta";
-  const res=await fetcher("https://analyticsdata.googleapis.com/"+version+"/"+property+":"+method,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9000),body:JSON.stringify(body)});
+  const res=await fetcher("https://analyticsdata.googleapis.com/"+version+"/"+property+":"+method,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(9000),body:JSON.stringify(body)});
   if(!res.ok){failures.push(method+" HTTP "+res.status);throw Error();}
   return await res.json() as Report & {reports?:Report[],funnelTable?:Report};
  }
