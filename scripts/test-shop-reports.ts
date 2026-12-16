@@ -47,7 +47,8 @@ async function main(){
   const mock=(denied=false,partial=false)=>(async(url,options)=>{
    calls++;assert.equal(options?.redirect,'error');assert.equal(options?.cache,'no-store');
    if(url==='https://oauth2.googleapis.com/token'){
-    const assertion=(options?.body as URLSearchParams).get('assertion')!;const claim=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url').toString());assert.equal(claim.scope,'https://www.googleapis.com/auth/analytics.readonly');assert.equal(claim.aud,'https://oauth2.googleapis.com/token');
+    assert.equal(typeof options?.body,'string');assert.equal(new Headers(options?.headers).get('content-type'),'application/x-www-form-urlencoded');
+    const assertion=new URLSearchParams(String(options?.body)).get('assertion')!;const claim=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url').toString());assert.equal(claim.scope,'https://www.googleapis.com/auth/analytics.readonly');assert.equal(claim.aud,'https://oauth2.googleapis.com/token');
     return Response.json({access_token:'fixture-token'});
    }
    assert(String(url).startsWith('https://analyticsdata.googleapis.com/'));assert(String(url).includes('/properties/570010603:'));assert.equal(new Headers(options?.headers).get('authorization'),'Bearer fixture-token');assert.equal(new Headers(options?.headers).get('cookie'),null);
@@ -58,7 +59,9 @@ async function main(){
    if(String(url).endsWith(':runFunnelReport'))return Response.json({funnelTable:{rows:[row('1. begin_checkout',[5]),row('2. cod_requested',[3]),row('3. cod_confirmed',[2])]}});
    return Response.json(report('',[10,12,20]));
   }) as typeof fetch;
-  globalThis.fetch=mock();const full=await GET(request());const body=await full.text();assert(body.includes('40.0%'));assert(body.includes('Most viewed books'));assert(body.includes('&lt;script&gt;bad()&lt;/script&gt;'));assert(!body.includes('<script>bad()'));assert(!body.includes('fixture-token'));assert(!body.includes('PRIVATE KEY'));
+  const successfulFetch=mock();
+  globalThis.fetch=function(this:unknown,...args:Parameters<typeof fetch>){assert.equal(this,globalThis,'Runtime fetch must retain its receiver');return successfulFetch(...args);};
+  const full=await GET(request());const body=await full.text();assert(body.includes('40.0%'));assert(body.includes('Most viewed books'));assert(body.includes('&lt;script&gt;bad()&lt;/script&gt;'));assert(!body.includes('<script>bad()'));assert(!body.includes('fixture-token'));assert(!body.includes('PRIVATE KEY'));
   const before=JSON.stringify((await engine.query('select * from orders order by id')).rows);
   globalThis.fetch=mock(true);const denied=await traffic('2026-12-16','2026-12-16');assert('error' in denied);assert(!JSON.stringify(denied).includes('fixture-token'));
   globalThis.fetch=mock(false,true);const partial=await traffic('2026-12-16','2026-12-16');assert(!('error' in partial));assert.equal(partial.live,4);assert.equal(partial.reports,null);assert.equal(partial.totals,null);
@@ -69,6 +72,8 @@ async function main(){
   process.env.OBS_GA4_REPORTS=JSON.stringify({client_email:'ga4-reports@oldbookshop-reports.iam.gserviceaccount.com',private_key:privateKey.export({format:'pem',type:'pkcs8'})});
   globalThis.fetch=async()=>new Response('sensitive-provider-error',{status:400});
   const oauthDenied=await traffic('2026-12-16','2026-12-16');assert('error' in oauthDenied);assert.equal(oauthDenied.error,'Google reporting unavailable: Google authentication HTTP 400.');assert(!JSON.stringify(oauthDenied).includes('sensitive-provider-error'));
+  globalThis.fetch=async()=>{throw new TypeError('Illegal invocation: incorrect this reference; sensitive-fixture');};
+  const bindingFailure=await traffic('2026-12-16','2026-12-16');assert('error' in bindingFailure);assert.equal(bindingFailure.error,'Google reporting unavailable: Google authentication connection binding.');assert(!JSON.stringify(bindingFailure).includes('sensitive-fixture'));
   console.log('PASS private reports: anonymous/forged/expired auth, missing configuration, Pakistan date boundary, refunded PKR totals, excluded voided/foreign-currency orders, read-only requests, scoped OAuth, escaped labels, funnel conversion, permission denial and partial failures. Isolated fixtures only.');
  }finally{globalThis.fetch=savedFetch;Date.now=savedNow;delete process.env.OBS_GA4_REPORTS;await engine.close();}
 }

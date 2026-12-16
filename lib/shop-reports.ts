@@ -12,7 +12,11 @@ async function authorize(raw:string,fetcher:typeof fetch){
  let assertion:string;
  try{assertion=data+"."+sign("RSA-SHA256",Buffer.from(data),private_key).toString("base64url");}catch{throw Error("credential signing");}
  let r:Response;
- try{r=await fetcher(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});}catch{throw Error("Google authentication connection");}
+ try{r=await fetcher(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}).toString(),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});}catch(error){
+  const message=error instanceof Error?error.message:"";
+  const reason=/illegal invocation|incorrect.*this/i.test(message)?"binding":/cache/i.test(message)?"cache":/abort|timeout/i.test(message)?"timeout":/body|URLSearchParams/i.test(message)?"body":error instanceof TypeError?"type":"network";
+  throw Error("Google authentication connection "+reason);
+ }
  if(!r.ok) throw Error("Google authentication HTTP "+r.status);
  const {access_token}=await r.json();
  if(!access_token)throw Error("Google authentication response");
@@ -22,14 +26,15 @@ type Report={rows?:{dimensionValues?:{value:string}[],metricValues:{value:string
 function flatten(report:Report){
  return (report.rows||[]).map(row=>({label:row.dimensionValues?.map(d=>d.value).join(" · ")||"",values:row.metricValues.map(m=>Number(m.value))}));
 }
-export async function traffic(startDate:string,endDate:string,fetcher:typeof fetch=fetch){
+// Keep the runtime receiver when using the platform's fetch implementation.
+export async function traffic(startDate:string,endDate:string,fetcher:typeof fetch=(...args)=>globalThis.fetch(...args)){
  const raw=process.env.OBS_GA4_REPORTS;
  if(!raw)return {error:"Google reporting is not connected yet."} as const;
  let token:string;
  try{token=await authorize(raw,fetcher);}catch(error){
   // Only fixed, locally-generated stage labels are returned; never provider bodies or keys.
   const stage=error instanceof Error?error.message:"";
-  const safe=/^(credential (format|identity|signing)|Google authentication (connection|response|HTTP [1-5][0-9]{2}))$/.test(stage)?stage:"Google authentication response";
+  const safe=/^(credential (format|identity|signing)|Google authentication (connection (binding|cache|timeout|body|type|network)|response|HTTP [1-5][0-9]{2}))$/.test(stage)?stage:"Google authentication response";
   return {error:"Google reporting unavailable: "+safe+"."} as const;
  }
  const failures:string[]=[];
